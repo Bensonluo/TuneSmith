@@ -13,6 +13,7 @@ from src.workbench.evaluation_suites import evaluation_cases
 from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService
 from src.workbench.sandbox import TransformSandbox
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_business_evaluation import model_paths as model_paths
 
 SOURCE = r"""import re
@@ -80,7 +81,7 @@ def numeric_task(tmp_path):
         }
     )
     session = service.apply_analysis(session, proposal)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, "full.csv", (header + "".join(rows)).encode()
     )

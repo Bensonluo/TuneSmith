@@ -40,7 +40,7 @@ from ui.runtime import DISPLAY_ONLY
 
 st.set_page_config(page_title="模型对照", page_icon="⚖️", layout="wide")
 st.title("⚖️ 模型对照")
-st.caption("选择两条评测记录，先看指标差值，再检查分组与错误样本。")
+st.caption("查看业务任务的同题对照，或比较本地领域的两条评测记录。先核对题集与协议，再解释差异。")
 
 apply_task_handoff_source(
     key="comparison-history",
@@ -85,7 +85,7 @@ if not domains:
     # 幽灵分支接线（R128）：adapter 注册表导入时无条件注册两个域，此分支生产不可达
     # （R111 scout 探针 A 双桩可达）；但空态家族范式（R108-R110）要求 st.stop 封页前
     # 必给出路——注册表未来变化时不留死端
-    st.info("暂无包含评测数据的领域——先去训练实验室发起一次训练。")
+    st.info("暂无包含评测数据的领域。已有模型可直接评测，需要新模型时再去训练实验室。")
     if st.button("🏋️ 去训练实验室", type="primary"):
         st.switch_page("views/00_Training_Lab.py")
     st.stop()
@@ -125,14 +125,14 @@ if len(data) < 2:
         # eval_detail_*.json = load_eval_data 所读目录
         st.markdown("**怎么让这里出现对比结果？**")
         st.markdown(
-            "1. **训练（下一个）模型**：去训练实验室发起训练（数据可先用数据向导从一张表生成）"
+            "1. **准备两份模型**。可直接使用现成模型，也可到训练实验室训练。用数据向导准备同一套 test.json。"
         )
         st.markdown(
-            "2. **评测它**：训练完成后在 📋 训练动态 → 「🧭 下一步」→"
+            "2. **分别评测**。用下方命令，或在 📋 训练动态 → 「🧭 下一步」→"
             "**⚡ 用我的 test 集评测**（用你数据向导导出的 test.json，"
             "结果自动进入本页数据源）"
         )
-        st.markdown("3. **换一个模型重复 1–2**（比如基座 vs 微调），凑满 2 个评测结果")
+        st.markdown("3. **选择两条结果**，检查基座和微调模型分别在哪些样本上出错。")
         st.code(
             "python scripts/eval_entity_match.py "
             "--model-path outputs/sft/<run> --test-file outputs/wizard/<dataset>/test.json",
@@ -141,7 +141,7 @@ if len(data) < 2:
     # 案例域（medical_entity）不加旗舰指路：其评测结果走领域评测脚本路径，指去
     # wizard test 门是失实指路（对齐 02 页 fallback 分支裁决）；共享出口句对两域诚实。
     # 出口裁决 00 不去 02（r111-scout 核实）：02 无发起评测能力，指过去是空→空接力
-    st.info("去训练实验室发起（下一个）训练吧。已有的评测结果可在「评测证据」页查看。")
+    st.info("去训练实验室发起新实验是可选步骤。已有模型可直接评测。")
     # st.stop 封页前给出最后一条出路（R108-R110 空态死端范式）：否则用户只能靠侧栏自救
     if st.button("🏋️ 去训练实验室", type="primary"):
         st.switch_page("views/00_Training_Lab.py")

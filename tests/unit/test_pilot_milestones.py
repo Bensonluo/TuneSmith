@@ -9,6 +9,7 @@ import pytest
 
 from src.workbench import pilot_milestones
 from src.workbench.pilot_milestones import EXPORT_FIELDS, MAX_EVENTS, PilotMilestones
+from tests.unit.preview_confirmation import confirm_preview
 
 
 class Clock:
@@ -256,7 +257,7 @@ def test_session_stage_follows_the_saved_task(tmp_path):
     assert pilot_milestones.stage_for_session(session) == "first_upload"
     session = service.apply_analysis(session, analysis, model="baseline-deterministic")
     assert pilot_milestones.stage_for_session(session) == "field_choice"
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     assert pilot_milestones.stage_for_session(session) == "data_verification"
 
 

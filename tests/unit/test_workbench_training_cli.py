@@ -8,6 +8,7 @@ import pytest
 from scripts import data_intake
 from src.workbench import training_runs
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_intake import CSV, analysis
 
 # Captured at import time: fixtures replace the class on the module.
@@ -27,7 +28,7 @@ def training_cli(tmp_path, monkeypatch):
     # 生产形状的已确认数据集：train-prepare 的学习率分档建议行按 dataset.statistics
     # .row_counts 如实读取（真实服务流产出，不造桩字段）。
     session = service.apply_analysis(session, analysis())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, "full.csv", _FULL_CSV
     )

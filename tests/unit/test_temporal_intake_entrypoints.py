@@ -7,6 +7,7 @@ import pytest
 
 from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService, next_action
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_full_data_cli import invoke
 
 POLICY = {
@@ -68,7 +69,7 @@ def temporal_session(service, *, data=DATA, confirmed=True):
     )
     session = service.apply_analysis(session, proposal)
     if confirmed:
-        session = service.confirm(session.session_id, session.revision)
+        session = confirm_preview(service, session)
         session = service.validate_full_data(session.session_id, session.revision)
         session = service.confirm_full_data(session.session_id, session.revision)
     return session

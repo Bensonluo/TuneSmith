@@ -12,6 +12,7 @@ from src.workbench.intake_models import DataRecipe, IntakeAnalysis
 from src.workbench.intake_service import IntakeService, next_action
 from src.workbench.recipes import preview_recipe, validate_analysis
 from src.workbench.sources import profile_source, read_source
+from tests.unit.preview_confirmation import confirm_preview
 
 CSV = "编号,客户描述,类别,处理结果\n001,杯子破损,质量,补发\n002,物流未更新,物流,补发\n".encode()
 # Five rows with three answers: eight answer-distinct pairs, so pairing rounds can change question.
@@ -275,7 +276,7 @@ def test_materialize_cli_prints_split_guidance_and_small_test_caution(
     from scripts import data_intake
 
     prepared = service.apply_analysis(session, analysis())
-    prepared = service.confirm(prepared.session_id, prepared.revision)
+    prepared = confirm_preview(service, prepared)
     full_csv = (
         "编号,客户描述,类别,处理结果\n"
         + "".join(f"{i:03d},描述{i},质量,补发\n" for i in range(1, 11))
@@ -438,7 +439,7 @@ def test_agent_checks_evidence_and_executes_preview_before_acceptance(service, s
         "submit_analysis",
     ]
     assert next_action(result) == "review_preview"
-    confirmed = service.confirm(result.session_id, result.revision, ["r000001"])
+    confirmed = confirm_preview(service, result, ["r000001"])
     assert next_action(confirmed) == "awaiting_full_data"
     assert len(confirmed.confirmed_examples) == 1
     reopened = IntakeService(service.root).load(result.session_id)
@@ -529,7 +530,7 @@ def test_missing_labels_and_business_ambiguity_do_not_become_ready(service, sess
 
 def test_revisions_invalidate_confirmation_and_reject_stale_write(service, session):
     initial = service.analyze(session.session_id, model_for(analysis()))
-    service.confirm(initial.session_id, initial.revision)
+    confirm_preview(service, initial)
     revised = service.answer(initial.session_id, "请重新核实标签。")
     assert revised.confirmed_revision is None and revised.preview is None
     with pytest.raises(ValueError, match="已更新"):

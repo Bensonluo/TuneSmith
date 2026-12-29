@@ -31,6 +31,7 @@ from src.workbench.model_export import export_model, plan_model_export
 from src.workbench.pretraining_decision import PretrainingDecisionService
 from src.workbench.task_next_action import load_task_records, task_action
 from src.workbench.training_runs import TrainingRunService, model_identity
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_artifact_recheck import _runtime, _runtime_factory
 from tests.unit.test_baseline_export import _csv as _data_csv
 from tests.unit.test_baseline_import import _csv as _answer_csv
@@ -82,7 +83,7 @@ def _create_task(project: Path, rows: list[list[str]], tokenizer):
         _data_csv([["sample-c", "sample-o", "sample text", "样例类别"]]),
     )
     session = intake.apply_analysis(session, _analysis(["customer", "order"]))
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     session = intake.validate_full_data(
         session.session_id, session.revision, "full.csv", _data_csv(rows)
     )

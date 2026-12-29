@@ -29,6 +29,7 @@ from src.workbench.input_confirmation import input_confirmation_problem
 from src.workbench.intake_service import (
     IntakeService,
     agreement_evidence_note,
+    needs_contrast_check,
     next_action,
     wilson_lower_bound,
 )
@@ -821,6 +822,8 @@ def show_final_acceptance(run: dict, *, focus: bool = False) -> None:
             if record.get("model", {}).get("adapter_path") != run.get("output_dir"):
                 continue
             identity = record["acceptance_id"]
+            if focus and identity == _current_task_state.anchor:
+                st.html('<div id="ts-current-record"></div>')
             st.write(f"**最终验收 {identity}**")
             st.write("**已冻结业务标准：** " + record["criteria"]["business_standard"])
             criteria_line = (
@@ -1612,12 +1615,15 @@ def select_task() -> None:
     st.session_state["agent_remote_consent"] = False
     selected = st.session_state.get("intake_select")
     if selected:
+        st.query_params["task"] = selected
         st.session_state["intake_id"] = selected
     else:
+        st.query_params.pop("task", None)
         st.session_state.pop("intake_id", None)
 
 
 def new_task() -> None:
+    st.query_params.pop("task", None)
     st.session_state["agent_remote_consent"] = False
     st.session_state.pop("intake_id", None)
     st.session_state["intake_select"] = ""
@@ -1662,11 +1668,27 @@ with st.sidebar:
             "新建任务不受影响；请检查相关任务存储。"
         )
     labels = {s.session_id: f"{s.goal[:35]} · {short_task_id(s.session_id)}" for s in sessions}
-    if DISPLAY_ONLY and not st.session_state.get("ts_display_intake_initialized"):
+    linked_task = st.query_params.get("task")
+    invalid_link = linked_task is not None and linked_task not in labels
+    if linked_task is not None:
+        if invalid_link:
+            st.session_state.pop("intake_id", None)
+            st.session_state["intake_select"] = ""
+        elif st.session_state.get("intake_id") != linked_task:
+            st.session_state["agent_remote_consent"] = False
+            st.session_state["intake_id"] = linked_task
+            st.session_state["intake_select"] = linked_task
+    elif DISPLAY_ONLY and not st.session_state.get("ts_display_intake_initialized"):
         if sessions and "intake_id" not in st.session_state:
             st.session_state["intake_id"] = sessions[0].session_id
             st.session_state["intake_select"] = sessions[0].session_id
         st.session_state["ts_display_intake_initialized"] = True
+    selected_id = st.session_state.get("intake_id")
+    if selected_id in labels:
+        if not linked_task:
+            st.query_params["task"] = selected_id
+        if st.session_state.get("intake_select") != selected_id:
+            st.session_state["intake_select"] = selected_id
     st.selectbox(
         "选择任务",
         ["", *labels],
@@ -1710,6 +1732,10 @@ with st.sidebar:
         PROJECT_ROOT / "outputs" / "workbench" / "agent-settings.json"
     )
 
+if invalid_link:
+    st.title("找不到指定任务")
+    st.warning("链接中的任务不存在或暂时不可读，请从侧栏重新选择。")
+    st.stop()
 if "intake_id" not in st.session_state:
     st.caption("业务任务 / 目标与数据")
     st.title("先说业务目标，再看数据")
@@ -1816,6 +1842,13 @@ except Exception as exc:
     )
     action_button("🆕 新建数据任务", on_click=new_task)
     st.stop()
+review_scope = (session.session_id, session.revision)
+if st.session_state.get("review_scope") != review_scope:
+    st.session_state.pop("pending_contrast_check", None)
+    st.session_state.pop("pending_label_verification", None)
+    st.session_state.pop("pair_error", None)
+    st.session_state["review_scope"] = review_scope
+
 iteration_service = IterationService(
     PROJECT_ROOT / "outputs/workbench/iterations",
     PROJECT_ROOT / "outputs/workbench/training",
@@ -1877,14 +1910,18 @@ st.caption(
     f"{session.source.name} · {len(session.source.rows)} 条{scope} · 任务 {short_task_id(session.session_id)}"
 )
 try:
-    from src.workbench.task_next_action import load_task_records
+    from src.workbench.task_next_action import acceptance_links_to_run, load_task_records
 
     _task_records = load_task_records(PROJECT_ROOT, sessions=[session], read_only=True)
 except (OSError, ValueError, sqlite3.Error, TypeError):
-    _task_records = None
+    from src.workbench.task_next_action import TaskRecords
+
+    _task_records = TaskRecords(store_errors=("training", "evaluation", "decisions"))
 _current_task_state = preparation_progress(
     session, records=_task_records, project_root=str(PROJECT_ROOT)
 )
+summary_slot = st.container()
+current_handoffs = []
 source_notes = any(
     session.profile.get(key)
     for key in ("merged_note", "formula_note", "hidden_note", "blank_note", "dup_header_note")
@@ -1892,6 +1929,7 @@ source_notes = any(
 if source_notes:
     show_fact_notes(session.profile)
 if session.preview:
+    st.html('<div id="ts-preview"></div>')
     with st.expander(
         "真实转换预览",
         expanded=next_action(session) in {"review_preview", "needs_data_revision", "needs_labels"},
@@ -1936,43 +1974,58 @@ if session.preview:
             )
         )
         show_missing_label_next_step(session.preview.rows)
-        for row in sample_rows_to_show:
-            with st.expander(
-                f"{row.row_id} · {status_names[row.status]}",
-                expanded=len(session.preview.rows) <= 3,
-            ):
-                actual_input, expected_answer = st.columns([3, 2])
-                with actual_input:
-                    st.caption("模型实际输入")
-                    st.code(row.input, language=None)
-                with expected_answer:
-                    st.caption("监督答案")
-                    st.code(preview_answer(row), language=None)
-                for issue in row.issues:
-                    st.warning(issue)
-                with st.expander("查看原始记录"):
-                    st.json(row.original)
+        if sample_rows_to_show:
+            from ui.components.preview_rows import render_preview_rows
+
+            render_preview_rows(sample_rows_to_show, status_names, preview_answer)
         with st.expander("完整任务指令"):
             st.write(session.preview.instruction)
     status = next_action(session)
     if status == "review_preview":
-        st.subheader("对比核验（确认前先配对一次，防止盲点头）")
+        st.subheader("对比核验", anchor="ts-pairing")
+        pairable = needs_contrast_check(session)
         contrast = service.contrast_check_status(session.session_id)
 
+        def start_pair() -> None:
+            try:
+                st.session_state["pending_contrast_check"] = service.start_contrast_check(
+                    session.session_id, session.revision
+                )
+            except (ValueError, RuntimeError, OSError) as exc:
+                st.session_state["pair_error"] = str(exc)
+
+        def submit_pair(question: dict) -> None:
+            mapping = {
+                item["row_id"]: st.session_state.get(f"cc_{question['check_id']}_{item['row_id']}")
+                for item in question["items"]
+            }
+            if not all(mapping.values()):
+                st.session_state["pair_error"] = (
+                    "请为每条输入选择答案；未选择不算作答，也不会记录核验轮次。"
+                )
+                return
+            try:
+                service.submit_contrast_check(session.session_id, question["check_id"], mapping)
+                st.session_state.pop("pending_contrast_check", None)
+            except (ValueError, RuntimeError, OSError) as exc:
+                st.session_state["pair_error"] = str(exc)
+
         def render_contrast_round() -> None:
-            with st.form("contrast_check_form"):
+            if error := st.session_state.pop("pair_error", None):
+                st.error(error)
+            if not st.session_state.get("pending_contrast_check"):
                 st.write("开始配对对比：抽取两条答案不同的输入，把答案配到正确的输入上。")
-                start_contrast = action_submit("开始配对对比", type="primary")
-            if start_contrast:
-                try:
-                    pending = service.start_contrast_check(session.session_id, session.revision)
-                    st.session_state["pending_contrast_check"] = pending
-                    st.rerun()
-                except (ValueError, RuntimeError, OSError) as exc:
-                    st.error(str(exc))
+                action_button("开始配对对比", type="primary", on_click=start_pair)
+                return
             pending_contrast = st.session_state.get("pending_contrast_check")
             if pending_contrast:
-                st.write(f"**配对题（verification {pending_contrast['check_id'][:8]}）**")
+                st.write("**把两条输入分别配给正确的答案**")
+                options = pending_contrast["options"]
+                if any(len(answer) > 34 for answer in options):
+                    with st.expander("查看两个选项的完整原文"):
+                        for number, answer in enumerate(options, 1):
+                            st.caption(f"选项 {number}")
+                            st.code(answer, language=None)
 
                 # 长选项(开放生成目标)截断显示;选中提交的仍是完整原文。
                 # 截断必须保头尾:两个长答案常只差尾缀(如「（2）」),只砍尾部
@@ -1982,33 +2035,22 @@ if session.preview:
                         return "请选择"
                     if len(value) <= 34:
                         return f"「{value}」"
-                    return f"「{value[:10]}…{value[-16:]}」"
+                    return f"选项 {options.index(value) + 1}　「{value[:10]}…{value[-16:]}」"
 
                 with st.form(f"contrast_answer_{pending_contrast['check_id']}"):
-                    mapping = {}
                     for item in pending_contrast["items"]:
                         st.code(item["input"], language=None)
 
                         # 默认不预选任何答案:漏选提交不记录核验轮次,瞎点不算配对证据。
-                        mapping[item["row_id"]] = st.selectbox(
+                        st.selectbox(
                             f"这条输入的正确答案（{item['row_id']}）",
                             ["", *pending_contrast["options"]],
                             format_func=_contrast_option_label,
                             key=f"cc_{pending_contrast['check_id']}_{item['row_id']}",
                         )
-                    submitted_contrast = action_submit("提交配对", type="primary")
-                if submitted_contrast:
-                    if any(value == "" for value in mapping.values()):
-                        st.error("请为每条输入选择答案；未选择不算作答，也不会记录核验轮次。")
-                    else:
-                        try:
-                            service.submit_contrast_check(
-                                session.session_id, pending_contrast["check_id"], mapping
-                            )
-                            st.session_state["pending_contrast_check"] = None
-                            st.rerun()
-                        except (ValueError, RuntimeError, OSError) as exc:
-                            st.error(str(exc))
+                    action_submit(
+                        "提交配对", type="primary", on_click=submit_pair, args=(pending_contrast,)
+                    )
 
         def render_contrast_history() -> None:
             """轮次历史逐轮可查:第几轮、题目、你的选择、正确答案、对错。"""
@@ -2047,8 +2089,17 @@ if session.preview:
                 st.error(banner)
             else:
                 st.info(banner)
-        render_contrast_history()
-        if verified_streak < 2:
+        if contrast and contrast.get("history"):
+            with st.expander("查看历次配对和判定"):
+                render_contrast_history()
+        if not pairable:
+            st.info(
+                "当前样例无法组成答案不同的配对题。请逐条检查预览后手动确认，后续仍需核验全量数据。"
+            )
+        elif verified_streak < 2:
+            st.caption(
+                f"连续答对 {verified_streak} / 2 轮 · 两轮都正确后才能确认。答错后从第一轮重新开始。"
+            )
             render_contrast_round()
         if verified_streak >= 2:
             # 二连对后核验已达标;第三轮起只是自愿加练,不强制——文案必须与行为一致。
@@ -2063,11 +2114,22 @@ if session.preview:
                 reason = note or "多配一轮只是自愿加练——碰巧连续蒙对的概率会越来越低。"
                 st.caption(f"核验已达标，不需要再核验；{reason}")
                 render_contrast_round()
+        can_review = not DISPLAY_ONLY and (not pairable or verified_streak >= 2)
+        reviewed_rounds = len((contrast or {}).get("history") or [])
         accepted = st.checkbox(
             "已核对预览：输入是模型实际可获得的信息，答案与我希望模型学会的目标一致。",
-            key=f"sample_review_{session.session_id}_{session.revision}_{','.join(row.row_id for row in sample_rows_to_show)}",
+            disabled=not can_review,
+            key=f"sample_review_{session.session_id}_{session.revision}_{reviewed_rounds}_{','.join(row.row_id for row in sample_rows_to_show)}",
         )
-        if action_button("确认当前转换含义", disabled=not accepted or not sample_rows_to_show):
+        ready_to_confirm = bool(sample_rows_to_show) and accepted and can_review
+        if (
+            action_button(
+                "确认当前转换含义",
+                disabled=not ready_to_confirm,
+                type="primary" if can_review else "secondary",
+            )
+            and ready_to_confirm
+        ):
             try:
                 service.confirm(
                     session.session_id,
@@ -2108,7 +2170,8 @@ if session.preview:
             st.write(line)
         st.json(session.tool_trace)
 
-with st.expander("数据来源与读取说明"):
+st.html('<div id="ts-source"></div>')
+with st.expander("数据来源与读取说明", expanded=_current_task_state.key == "review_change"):
     st.write(session.profile["scope_note"])
     if not source_notes:
         show_fact_notes(session.profile)
@@ -2129,6 +2192,8 @@ if iterations:
         identity = iteration["iteration_id"]
         execution = execution_records.get(identity)
         execution_managed = bool(execution and execution["status"] in execution_managed_states)
+        if _current_task_state.anchor == identity:
+            st.html('<div id="ts-current-record"></div>')
         with st.expander(
             f"改进 {identity[:11]} · {iteration_states.get(iteration['status'], iteration['status'])}",
             expanded=iteration["status"] != "decided"
@@ -2592,7 +2657,7 @@ if session.adapter_report:
         title="受限适配验证结果",
     )
 
-with st.expander("本地数据事实与原始行", expanded=session.analysis is None):
+with st.expander("本地数据事实与原始行"):
     facts = [
         {
             "字段": name,
@@ -2634,6 +2699,7 @@ analysis_needs_attention = (
     or bool(input_problem)
     or next_action(session) in {"needs_data_revision", "needs_labels", "needs_recipe"}
 )
+st.html('<div id="ts-analysis"></div>')
 with st.expander("业务理解与方案修订", expanded=analysis_needs_attention):
     if session.analysis:
         analysis = session.analysis
@@ -2702,43 +2768,56 @@ with st.expander("业务理解与方案修订", expanded=analysis_needs_attentio
         for step in analysis.next_steps:
             st.write(f"- {step}")
 
-    feedback = st.text_area(
-        "回答问题或修正理解",
-        placeholder="请说明真实使用时有哪些信息、哪些答案才是正确的，或指出预览里不符合业务的地方。",
-        key=f"intake_feedback_{session.session_id}_{session.revision}",
-    )
-    if action_button("保存业务补充，稍后分析", disabled=not feedback.strip()):
-        try:
-            service.answer(session.session_id, feedback)
-            st.rerun()
-        except ValueError as exc:
-            st.error(str(exc))
-    if action_button(
-        "联合分析目标与数据" if not session.analysis else "根据补充说明重新分析",
-        type="primary" if st.session_state.get("agent_provider_ready") else "secondary",
+    if session.analysis is None:
+        left, right = st.columns(2)
+        with left:
+            st.markdown("**基础分析 · 无需密钥**")
+            st.caption("零密钥入口。选好输入和答案列即可预览，业务含义由你确认。")
+        with right:
+            st.markdown("**Agent 辅助 · 需要配置**")
+            st.caption("适合多份资料或业务问答。可在侧栏设置分析服务。")
+    with st.expander(
+        "Agent 辅助与业务补充",
+        expanded=bool(session.analysis or st.session_state.get("agent_provider_ready")),
     ):
-        try:
-            client = CompatibleChatClient(base_url, model, api_key, allow_remote=allow_remote)
-            if feedback.strip():
-                session = service.answer(session.session_id, feedback)
-            with st.spinner("Agent 正在检查数据、核实字段用途并试运行处理方案…"):
-                session = service.analyze(session.session_id, client)
-            st.rerun()
-        except (ValueError, RuntimeError, OSError) as exc:
-            message = str(exc)
-            if "请填写支持工具调用的模型名称" in message:
-                # 无模型报错就地指路零密钥替代（R130）：报错不得只说「去填模型名称」，
-                # 基础分析是北极星契约内的等效起点
-                message += (
-                    "也可以不配置模型服务：展开下方「没有 Agent 服务？用基础分析开始」，"
-                    "零密钥用产品内置判断分析。"
-                )
-            st.error(message)
+        feedback = st.text_area(
+            "回答问题或修正理解",
+            placeholder="请说明真实使用时有哪些信息、哪些答案才是正确的，或指出预览里不符合业务的地方。",
+            key=f"intake_feedback_{session.session_id}_{session.revision}",
+        )
+        if action_button("保存业务补充，稍后分析", disabled=not feedback.strip()):
+            try:
+                service.answer(session.session_id, feedback)
+                st.rerun()
+            except ValueError as exc:
+                st.error(str(exc))
+        if action_button(
+            "联合分析目标与数据" if not session.analysis else "根据补充说明重新分析",
+            type="primary" if st.session_state.get("agent_provider_ready") else "secondary",
+        ):
+            try:
+                client = CompatibleChatClient(base_url, model, api_key, allow_remote=allow_remote)
+                if feedback.strip():
+                    session = service.answer(session.session_id, feedback)
+                with st.spinner("Agent 正在检查数据、核实字段用途并试运行处理方案…"):
+                    session = service.analyze(session.session_id, client)
+                st.rerun()
+            except (ValueError, RuntimeError, OSError) as exc:
+                message = str(exc)
+                if "请填写支持工具调用的模型名称" in message:
+                    # 无模型报错就地指路零密钥替代（R130）：报错不得只说「去填模型名称」，
+                    # 基础分析是北极星契约内的等效起点
+                    message += (
+                        "也可以不配置模型服务：展开下方「没有 Agent 服务？用基础分析开始」，"
+                        "零密钥用产品内置判断分析。"
+                    )
+                st.error(message)
 
     if session.analysis is None or session.agent_model == "baseline-deterministic":
         # 主 CTA 旁的零密钥指路（R130）：折叠器标签再响也压不过上方主按钮的视觉
         # 权重——一句话把「不配 Agent 也行」说在主按钮正下方。
-        st.caption("不想配置 Agent？「没有 Agent 服务？用基础分析开始」就是零密钥入口。")
+        if session.analysis:
+            st.caption("「没有 Agent 服务？用基础分析开始」是零密钥入口，可在下面调整字段。")
         # A restore click rebuilds the form under new keys; the expander it lives in
         # would fold away on that rerun and the click would look like it did nothing.
         # The click plants a one-render keep-open flag; creating the expander consumes
@@ -3287,7 +3366,7 @@ with st.expander("业务理解与方案修订", expanded=analysis_needs_attentio
 
 
 if session.confirmed_revision is not None or session.full_data is not None:
-    st.subheader("全量数据验证")
+    st.subheader("全量数据验证", anchor="ts-full")
     st.caption("沿已确认方案处理真实全量数据。原样例、业务证据与确认记录单独保留。")
     if session.confirmed_revision is not None:
         if session.analysis and session.analysis.composition:
@@ -3446,6 +3525,7 @@ if session.confirmed_revision is not None or session.full_data is not None:
                         st.error(str(exc))
     report = session.full_data
     if report is not None:
+        st.html('<div id="ts-full-review"></div>')
         st.caption(
             f"全量来源：{report.source.name} · {len(report.source.rows)} 条 · {report.source.digest[:12]}。以下行 ID 仅属于这份全量文件。"
         )
@@ -3566,7 +3646,7 @@ if session.confirmed_revision is not None or session.full_data is not None:
             "ready_for_training_preflight",
             "preflight_passed",
         }:
-            st.subheader("盲标核验（训练前的语义安全关卡）")
+            st.subheader("盲标核验（训练前的语义安全关卡）", anchor="ts-blind")
             st.caption(
                 "系统随机抽取几条已标注行并隐藏答案，请仅根据输入给出你的答案；"
                 "与数据标签全部一致才允许准备训练。这验证的是监督信号的业务含义，"
@@ -3847,7 +3927,9 @@ if dataset is not None:
     except (OSError, ValueError):
         has_suite = False
     st.html('<div id="ts-evidence"></div>')
-    with st.expander("对比现有流程（不装模型也能评估）", expanded=has_suite):
+    with st.expander(
+        "对比现有流程（不装模型也能评估）", expanded=has_suite or _current_task_state.step == 4
+    ):
         render_process_baseline(session, read_only=DISPLAY_ONLY)
     st.html('<div id="ts-first-decision"></div>')
     with st.expander(
@@ -3855,7 +3937,7 @@ if dataset is not None:
         expanded=getattr(_current_task_state, "key", None) == "first_decision",
     ):
         # B5: 一次训练前的决定，本机记录；不启动任务，也不冻结验收标准。
-        render_pretraining_decision(session, read_only=DISPLAY_ONLY)
+        decision, score_count = render_pretraining_decision(session, read_only=DISPLAY_ONLY)
     if next_action(session) in {"ready_for_training_preflight", "preflight_passed"}:
         st.caption("需要进行多轮改进时，先固定当前开发与测试题目，使后续提升可在同一题集上验证。")
         if action_button("固定当前开发与测试题集"):
@@ -3883,7 +3965,7 @@ if dataset is not None:
         with st.expander("📋 任务规约投影（训练启动前对齐「我们在教模型什么」）"):
             # ADR-1 只读投影:由既有确认记录汇编,不新增状态;与 CLI task-spec-show 同源同词汇。
             show_current_task_spec(session.session_id, show_json=True)
-        st.subheader("训练前检查")
+        st.subheader("训练前检查", anchor="ts-preflight")
         st.caption(
             "只读取本地目录或已有缓存中的 tokenizer，不自动下载、不加载模型权重、不启动训练。"
         )
@@ -4236,11 +4318,12 @@ if next_action(session) in {"ready_for_training_preflight", "preflight_passed"} 
                 and any(
                     item.get("acceptance_id") == action_anchor
                     and item.get("session_id") == session.session_id
-                    and (item.get("training_provenance") or {}).get("training_run_id") == run_id
-                    and (item.get("model") or {}).get("adapter_path") == run.get("output_dir")
+                    and acceptance_links_to_run(item, run)
                     for item in _task_records.acceptances
                 )
             )
+            if action_anchor == run_id or (has_selected_acceptance and run_execution_managed):
+                st.html('<div id="ts-current-record"></div>')
             with st.expander(
                 f"训练 {run_id} · {run_status_names.get(run['status'], run['status'])}",
                 expanded=run["status"] in {"prepared", "blocked", "running", "stopping", "failed"}
@@ -4665,7 +4748,11 @@ if next_action(session) in {"ready_for_training_preflight", "preflight_passed"} 
                                 st.json(previous_export[1])
                     from ui.components.delivery_handoff import render_delivery_handoff
 
-                    render_delivery_handoff(run, artifact_dir=export_plan.get("output_dir"))
+                    handoff = render_delivery_handoff(
+                        run, artifact_dir=export_plan.get("output_dir"), project_root=PROJECT_ROOT
+                    )
+                    if handoff:
+                        current_handoffs.append(handoff)
                     with st.expander("这次训练花了多少成本（如实估算）"):
                         from src.utils.platform_utils import get_platform
                         from src.workbench.cost_summary import cost_lines, summarize_run_cost
@@ -5069,6 +5156,11 @@ if next_action(session) in {"ready_for_training_preflight", "preflight_passed"} 
                                 f"{load_error['reason']}。请核对原始报告；其余有效报告仍可查看。"
                             )
                         for comparison in reports:
+                            if (
+                                has_selected_comparison
+                                and comparison.evaluation_id == action_anchor
+                            ):
+                                st.html('<div id="ts-current-record"></div>')
                             with st.expander(
                                 f"开发集对照 · {comparison.evaluation_id[:8]} · {comparison.created_at}",
                                 expanded=True,
@@ -5112,6 +5204,12 @@ if next_action(session) in {"ready_for_training_preflight", "preflight_passed"} 
                         st.error(f"无法读取已保存评测：{exc}")
                     if not run_execution_managed:
                         show_final_acceptance(run, focus=has_selected_acceptance)
+
+if dataset is not None:
+    from ui.components.task_summary import render_task_summary
+
+    with summary_slot:
+        render_task_summary(session, _current_task_state, decision, score_count, current_handoffs)
 
 st.download_button(
     "下载当前分析与预览记录",

@@ -23,6 +23,7 @@ from src.workbench.intake_models import (
 )
 from src.workbench.intake_service import IntakeService
 from src.workbench.training_preflight import _verified_partitions, preflight_dataset
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_intake_training_preflight import _republish
 from tests.unit.test_intake_training_preflight import tokenizer as tokenizer
 
@@ -110,7 +111,7 @@ def _setup(root, *, rows=None, policy=None):
         next_steps=["检查时间边界"],
     )
     session = service.apply_analysis(session, analysis)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = _revise(service, session, rows or _rows())
     session = service.materialize_dataset(session.session_id, session.revision)
     return service, session

@@ -82,6 +82,14 @@ def _contrast_binding(session: IntakeSession) -> str | None:
     return "view-v2:" + content_digest(payload)
 
 
+def needs_contrast_check(session: IntakeSession) -> bool:
+    """A pairing question exists only when two different answers are available."""
+    return bool(
+        session.preview
+        and len({row.target for row in session.preview.rows if row.target is not None}) >= 2
+    )
+
+
 def _contrast_question_pool(labelled: list[PreviewRow]) -> int:
     """How many pairing questions (pairs of rows with different answers) a sample holds."""
     counts = Counter(row.target for row in labelled)
@@ -510,13 +518,29 @@ class IntakeService:
             raise ValueError("任务快照身份或版本与存储记录不一致。")
         return session
 
-    def _save(self, session: IntakeSession, expected_revision: int | None) -> IntakeSession:
+    def _save(
+        self,
+        session: IntakeSession,
+        expected_revision: int | None,
+        *,
+        confirm_preview: bool = False,
+    ) -> IntakeSession:
         self._require_writable()
         updated = session.model_copy(deep=True)
         updated.revision = 0 if expected_revision is None else expected_revision + 1
         updated.updated_at = datetime.now(timezone.utc).isoformat()
         payload = updated.model_dump_json()
         with self._connect() as connection:
+            if confirm_preview and needs_contrast_check(session):
+                # Serialize the evidence check and optimistic update with submissions.
+                connection.execute("BEGIN IMMEDIATE")
+                results = connection.execute(
+                    "SELECT verdict FROM contrast_checks WHERE session_id=? AND binding=? "
+                    "AND status='completed' ORDER BY created_at DESC, rowid DESC LIMIT 2",
+                    (session.session_id, _contrast_binding(session)),
+                ).fetchall()
+                if [row[0] for row in results] != ["verified", "verified"]:
+                    raise ValueError("请先完成连续两轮正确配对，再确认当前转换含义。")
             if expected_revision is None:
                 connection.execute(
                     "INSERT INTO sessions VALUES (?, ?, ?)",
@@ -1114,11 +1138,21 @@ class IntakeService:
             ),
         }
         with self._connect() as connection:
-            connection.execute(
-                "UPDATE contrast_checks SET status='completed', verdict=?, result=? "
-                "WHERE check_id=?",
-                (verdict, json.dumps(result, ensure_ascii=False), check_id),
+            result_cursor = connection.execute(
+                "UPDATE contrast_checks SET status='completed', verdict=?, result=?, created_at=? "
+                "WHERE check_id=? AND status='pending' AND EXISTS "
+                "(SELECT 1 FROM sessions WHERE id=? AND revision=?)",
+                (
+                    verdict,
+                    json.dumps(result, ensure_ascii=False),
+                    datetime.now(timezone.utc).isoformat(),
+                    check_id,
+                    session.session_id,
+                    session.revision,
+                ),
             )
+            if result_cursor.rowcount != 1:
+                raise ValueError("任务已更新或本轮已提交，请重新核对。")
         return result
 
     def contrast_check_status(self, session_id: str) -> dict | None:
@@ -1143,7 +1177,7 @@ class IntakeService:
             rows = connection.execute(
                 "SELECT verdict, result, row_ids FROM contrast_checks "
                 "WHERE session_id=? AND binding=? AND status='completed' "
-                "ORDER BY created_at DESC",
+                "ORDER BY created_at DESC, rowid DESC",
                 (session.session_id, binding),
             ).fetchall()
         if not rows:
@@ -1220,7 +1254,7 @@ class IntakeService:
             if r.row_id in chosen & mature_ids
         ]
         session.confirmed_revision = session.revision
-        return self._save(session, session.revision)
+        return self._save(session, session.revision, confirm_preview=True)
 
     def validate_full_data(
         self,

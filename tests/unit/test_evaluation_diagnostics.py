@@ -5,6 +5,8 @@ from copy import deepcopy
 
 import pytest
 
+from tests.unit.preview_confirmation import confirm_preview
+
 pytest.importorskip("datasets")
 pytest.importorskip("transformers")
 
@@ -236,7 +238,7 @@ def test_json_field_aggregate_is_verified_against_all_rows(task, model_paths, tm
     plan = session.analysis.model_copy(deep=True)
     plan.recipe.output_format = "json"
     session = service.apply_analysis(session, plan)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "full.csv", payload)
     session = service.confirm_full_data(session.session_id, session.revision)
     session = service.materialize_dataset(

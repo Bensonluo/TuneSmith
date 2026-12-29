@@ -82,13 +82,9 @@ def apply_task_handoff_source(
 
 
 def open_task_review(session_id: str | None = None) -> None:
-    st.session_state["agent_remote_consent"] = False
-    st.session_state["intake_select"] = session_id or ""
-    if session_id:
-        st.session_state["intake_id"] = session_id
-    else:
-        st.session_state.pop("intake_id", None)
-    st.switch_page("views/07_Data_Intake.py")
+    from ui.components.workspace import open_task
+
+    open_task(session_id)
 
 
 def open_task_report(page_path: str, session_id: str, evaluation_id: str) -> None:
@@ -122,8 +118,8 @@ def _choose_task(key: str, project_root: Path) -> tuple[str | None, bool]:
             "还没有可查看的任务。" if not unreadable else "任务记录暂不可读，无法选择当前任务。"
         )
         st.info(message)
-        if st.button("打开任务总览", key=f"{key}-empty-task-home"):
-            st.switch_page("views/07_Data_Intake.py")
+        if st.button("打开目标与数据", key=f"{key}-empty-task-home"):
+            open_task_review()
         return None, True
     if unreadable:
         st.warning(f"有 {unreadable} 条任务记录暂不可读，未列入选择。")
@@ -136,7 +132,8 @@ def _choose_task(key: str, project_root: Path) -> tuple[str | None, bool]:
     selected = st.selectbox(
         "选择任务",
         options,
-        index=0,
+        index=None,
+        placeholder="请选择需要查看的任务",
         format_func=lambda value: labels.get(value, value),
         key=f"{key}-task-select",
     )
@@ -350,17 +347,20 @@ def _render_report_selector(
         key: f"{label} · {key}" if duplicates[label] > 1 else label for key, label in labels.items()
     }
     options = [report.evaluation_id for report in reports]
-    default = evidence.selected.evaluation_id if evidence.selected is not None else options[0]
+    default = evidence.selected.evaluation_id if explicit_report_id and evidence.selected else None
     state_key = f"{key}-report-{evidence.session_id}-{explicit_report_id or 'auto'}"
     if state_key in st.session_state and st.session_state[state_key] not in options:
         st.session_state.pop(state_key, None)
     chosen = st.selectbox(
         "开发集对照报告",
         options,
-        index=options.index(default),
+        index=options.index(default) if default else None,
+        placeholder="按时间和数据版本选择报告",
         format_func=lambda value: labels.get(value, value),
         key=state_key,
     )
+    if chosen and chosen != explicit_report_id:
+        st.query_params.update(task=evidence.session_id, report=chosen)
     return next((report for report in reports if report.evaluation_id == chosen), None)
 
 
@@ -391,14 +391,6 @@ def render_task_evidence(
         task_id, empty = _choose_task(key, project_root)
         if empty or task_id is None:
             return
-    if task_id is not None and st.button(
-        "返回任务审阅",
-        key=f"{key}-back-task",
-        icon=":material/assignment:",
-    ):
-        open_task_review(task_id)
-        return
-
     evidence = resolve_task_evidence(
         project_root,
         session_id=task_id,
@@ -413,8 +405,8 @@ def render_task_evidence(
             f"{_short_task_id(evidence.session.session_id)}"
         )
         if evidence.session_id and st.button(
-            "查看任务当前下一步并返回审阅",
-            key=f"{key}-open-task",
+            "返回任务审阅",
+            key=f"{key}-back-task",
             icon=":material/assignment:",
         ):
             open_task_review(evidence.session_id)
@@ -422,6 +414,11 @@ def render_task_evidence(
 
     if evidence.error is not None:
         st.error(evidence.error)
+        if evidence.session is None and st.button("重新选择任务", key=f"{key}-choose-again"):
+            for param in ("task", "report"):
+                st.query_params.pop(param, None)
+                st.session_state.pop(f"evidence_{param}_id", None)
+            st.rerun()
         _hidden_reports_warning(evidence)
         return
     if evidence.review_only is not None:
@@ -435,6 +432,9 @@ def render_task_evidence(
         explicit_report_id=explicit_report_id,
     )
     if report is None:
+        if evidence.reports:
+            st.info("有多份开发集对照，请先选择一份报告。")
+            return
         st.info("当前任务还没有可核验的开发集对照报告。")
         if evidence.missing_step:
             st.info(f"缺少的步骤：{evidence.missing_step}")

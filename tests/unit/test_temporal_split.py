@@ -7,6 +7,7 @@ import pytest
 from src.workbench.intake_models import DataRecipe, FieldRole, PreviewRow, TemporalSplitPolicy
 from src.workbench.intake_service import IntakeService
 from src.workbench.temporal_split import is_pending_label, temporal_assignment
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_intake import analysis, recipe
 
 
@@ -131,7 +132,7 @@ def temporal_session(tmp_path):
         for column in ("available", "prediction", "end")
     ]
     session = service.apply_analysis(session, proposal)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     full = (
         header
         + body

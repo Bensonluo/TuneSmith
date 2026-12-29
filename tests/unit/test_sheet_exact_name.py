@@ -6,6 +6,7 @@ import pytest
 
 from src.workbench.intake_service import IntakeService
 from src.workbench.sources import read_source
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_intake import analysis
 from tests.unit.test_data_intake_ui import (
     SHEET_INPUT_LABEL,
@@ -62,7 +63,7 @@ def test_full_source_reuse_retains_exact_sheet(workbook, tmp_path):
     )
     assert session.source.sheet == " 数据 "
     session = service.apply_analysis(session, analysis())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision)
     assert session.full_data.source.sheet == " 数据 "
     assert session.full_data.preview.rows[0].target == "质量"

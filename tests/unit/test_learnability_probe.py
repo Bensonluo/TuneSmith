@@ -7,6 +7,7 @@ import pytest
 from src.workbench.business_evaluation import Generation
 from src.workbench.intake_service import IntakeService
 from src.workbench.learnability_probe import probe_learnability, save_probe
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_materialize import _full
 
 
@@ -581,7 +582,7 @@ def test_open_target_probe_omits_baseline_and_candidates(store, tmp_path):
         propose_baseline_analysis(session, target_column="答复", group_columns=("编号",)),
         model="t",
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "f.csv", full)
     session = service.confirm_full_data(session.session_id, session.revision)
     session = service.materialize_dataset(session.session_id, session.revision)

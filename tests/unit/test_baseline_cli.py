@@ -7,6 +7,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.preview_confirmation import confirm_preview
+
 pytest.importorskip("datasets")
 pytest.importorskip("transformers")
 
@@ -237,7 +239,7 @@ def test_cli_infers_open_review_for_a_generation_task(tmp_path):
     analysis = propose_baseline_analysis(session, target_column="标准答复", group_columns=("编号",))
     session = confirm_inputs(service, session, analysis)
     session = service.apply_analysis(session, analysis, model="baseline-deterministic")
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id,
         session.revision,

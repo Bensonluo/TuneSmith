@@ -13,6 +13,7 @@ import pytest
 from openpyxl import load_workbook
 
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_materialize import _full
 
 
@@ -179,7 +180,7 @@ def _open_store(tmp_path):
         propose_baseline_analysis(session, target_column="标准答复", group_columns=("编号",)),
         model="cli-open",
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "f.csv", full)
     session = service.confirm_full_data(session.session_id, session.revision)
     return service, session

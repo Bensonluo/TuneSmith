@@ -572,7 +572,7 @@ def _prepared_branch_action(
                 for item in records.acceptances
                 if isinstance(item, dict)
                 and item.get("session_id") == session.session_id
-                and _links_to_run(item, latest_run)
+                and acceptance_links_to_run(item, latest_run)
             ),
             key=lambda item: (
                 str(item.get("created_at") or ""),
@@ -989,7 +989,8 @@ def _acceptance_action(acceptance: dict[str, Any]) -> TaskAction:
     )
 
 
-def _links_to_run(acceptance: dict[str, Any], run: dict[str, Any]) -> bool:
+def acceptance_links_to_run(acceptance: dict[str, Any], run: dict[str, Any]) -> bool:
+    """Check the tested model identity even for records without optional training provenance."""
     model = acceptance.get("model")
     identity = acceptance.get("model_identity")
     provenance = acceptance.get("training_provenance")

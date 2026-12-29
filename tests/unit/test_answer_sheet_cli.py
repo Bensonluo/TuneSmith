@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_intake import CSV, analysis
 
 CLI = Path(__file__).resolve().parents[2] / "scripts/data_intake.py"
@@ -94,7 +95,7 @@ def test_answer_sheet_cli_requires_analysis_first(tmp_path):
 def test_answer_sheet_cli_uses_current_full_preview_when_available(tmp_path):
     """全量预览存在且未失效:清单口径切到全量——缺答案行在全量文件里找。"""
     service, session = _store(tmp_path, CSV)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, "full.csv", FULL_MISSING
     )

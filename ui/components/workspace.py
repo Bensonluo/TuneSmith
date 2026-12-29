@@ -18,26 +18,22 @@ from src.workbench.task_ids import short_task_id
 from src.workbench.task_next_action import TaskRecords, load_task_records
 from ui import config, runtime
 from ui.components.run_ids import RUN_STATUS_ZH, distinct_run_id_prefixes
-from ui.components.task_state import resume_label, resume_task, task_state
+from ui.components.task_state import render_workflow, resume_label, resume_task, task_state
+from ui.components.walkthrough import SETUP, walkthrough_link
 
 SHOWCASE_ROOT = Path(__file__).resolve().parents[2]
 
-WORKFLOW = (
-    ("业务目标与数据", "明确输入、答案与业务要求"),
-    ("监督与数据核验", "真实预览、独立分区、预检"),
-    ("比较现有流程", "固定开发题，决定是否试训"),
-    ("训练与迭代", "按需微调，审阅退步与纠正"),
-    ("验收与交付", "独立验收，交接模型与证据"),
-)
-
 
 def open_task(session_id: str | None = None) -> None:
+    st.session_state["agent_remote_consent"] = False
     st.session_state["intake_select"] = session_id or ""
     if session_id:
         st.session_state["intake_id"] = session_id
     else:
         st.session_state.pop("intake_id", None)
-    st.switch_page("views/07_Data_Intake.py")
+    st.switch_page(
+        "views/07_Data_Intake.py", query_params={"task": session_id} if session_id else {}
+    )
 
 
 def open_examples() -> None:
@@ -106,11 +102,15 @@ def render_workspace() -> None:
         st.caption("业务模型后训练")
         st.title("业务模型工作台")
         st.write("围绕业务目标，比较现有流程，按需微调，并交付模型与证据。")
+        if runtime.DISPLAY_ONLY:
+            st.markdown(
+                f"**只读展示**　可体验决策流程、预览和下载虚构样例。创建任务和训练请[在本地启动工作台]({SETUP})。"
+            )
         with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
             if runtime.DISPLAY_ONLY:
+                walkthrough_link(key="home-demo", primary=True)
                 if st.button(
                     "浏览最近创建的任务" if sessions else "查看目标与数据",
-                    type="primary",
                     icon=":material/arrow_forward:",
                 ):
                     open_task(sessions[0].session_id if sessions else None)
@@ -133,15 +133,12 @@ def render_workspace() -> None:
                     "创建业务任务", icon=":material/add:", key="ts-create-task", width="stretch"
                 ):
                     open_task()
-            st.page_link(
-                "views/08_Showcase.py",
-                label="查看历史成果",
-                icon=":material/auto_stories:",
-            )
+            if not runtime.DISPLAY_ONLY:
+                walkthrough_link(key="home-demo")
         if not runtime.DISPLAY_ONLY and sessions and (resume := resume_task(sessions)) is not None:
             state = task_state(resume, task_records, project_root=str(config.PROJECT_ROOT))
             st.caption(
-                f"上次处理：{state.label} · {resume.source.name} · {short_task_id(resume.session_id)}"
+                f"上次处理：{state.stage_name} · {state.label} · {resume.source.name} · {short_task_id(resume.session_id)}"
                 f"（{resume.goal}）"
             )
         if runtime.DISPLAY_ONLY and sessions:
@@ -151,32 +148,24 @@ def render_workspace() -> None:
         from ui.components.examples import render_examples
         from ui.components.showcase import render_history_summary
 
+        render_workflow()
         render_examples(SHOWCASE_ROOT)
 
         from ui.showcase import R148_SOURCE, R149_SOURCE
         from ui.study_archive import ARCHIVE
 
-        st.subheader("从训练到交接，看一份完整记录")
         validation = SHOWCASE_ROOT / "docs/validation"
         if any((validation / name).is_file() for name in (R149_SOURCE, R148_SOURCE, ARCHIVE)):
+            st.subheader("历史验证记录")
             render_history_summary(SHOWCASE_ROOT, key_prefix="home-history")
+            if st.button(
+                "打开历史档案",
+                key="showcase-history",
+                icon=":material/arrow_forward:",
+            ):
+                st.switch_page("views/08_Showcase.py")
         else:
-            st.caption("当前没有可展示的历史记录，可先浏览上方虚构示例。")
-        if st.button(
-            "打开历史档案",
-            key="showcase-history",
-            icon=":material/arrow_forward:",
-        ):
-            st.switch_page("views/08_Showcase.py")
-
-        st.html(
-            '<ol class="ts-workflow" aria-label="业务任务完整流程">'
-            + "".join(
-                f'<li><span class="ts-step-number">{i + 1:02d}</span><h3>{escape(title)}</h3><p>{escape(detail)}</p></li>'
-                for i, (title, detail) in enumerate(WORKFLOW)
-            )
-            + "</ol>"
-        )
+            st.caption("当前没有可展示的历史记录档案。下方实验列表仅列运行信息。")
 
         st.subheader("继续业务任务")
         st.caption("从已有目标与数据接着做，方案、训练与后续判断都保留在任务里。")
@@ -188,9 +177,12 @@ def render_workspace() -> None:
             if not sessions:
                 with st.container(border=True, key="ts-empty-tasks"):
                     st.markdown("**先说业务目标，再看数据**")
-                    st.write(
-                        "提供一个业务目标和 CSV、Excel 或 JSONL 原始资料，从真实样例预览开始。"
-                    )
+                    if runtime.DISPLAY_ONLY:
+                        st.write("暂无可浏览的任务。可在上方体验虚构演示，或下载示例在本地开始。")
+                    else:
+                        st.write(
+                            "提供一个业务目标和 CSV、Excel 或 JSONL 原始资料，从真实样例预览开始。"
+                        )
             else:
                 query = (
                     st.text_input(
@@ -229,6 +221,7 @@ def render_workspace() -> None:
                                 st.caption(
                                     f"{session.source.name} · {len(session.source.rows)} 条{scope} · {short_task_id(session.session_id)}"
                                 )
+                                st.caption(state.stage_name)
                                 st.write(state.hint)
                             with action:
                                 if st.button(

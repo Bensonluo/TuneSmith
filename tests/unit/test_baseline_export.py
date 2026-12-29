@@ -16,6 +16,7 @@ from src.workbench.baseline_export import (
 from src.workbench.business_evaluation import EvaluationProtocol
 from src.workbench.evaluation_suites import EvalSuiteService
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_materialize import _analysis
 
 # Each value combines several CSV and spreadsheet hazards in one cell.
@@ -58,7 +59,7 @@ def _confirmed(service, rows, seed=42):
         "根据业务文本分类", "sample.csv", _csv([["s1", "s1-o", "sample", "样例类别"]])
     )
     session = service.apply_analysis(session, _analysis(["customer"]))
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, "full.csv", _csv(rows)
     )

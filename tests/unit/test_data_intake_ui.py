@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from tests.unit.keyless_confirmation import confirm_inputs
+from tests.unit.preview_confirmation import confirm_preview, pair_preview
 
 pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
@@ -87,6 +88,10 @@ def test_open_task_analyze_confirm_and_return_to_new(data_page, monkeypatch):
     assert any(item.label == "真实转换预览" for item in page.expander)
     assert any("已生成预览 2" in item.value and "缺少答案 0" in item.value for item in page.caption)
     assert button(page, "确认当前转换含义").disabled
+    assert next(c for c in page.checkbox if c.label.startswith("已核对预览")).disabled
+    pair_preview(service, service.load(session.session_id))
+    page.run()
+    assert button(page, "确认当前转换含义").disabled
     next(c for c in page.checkbox if c.label.startswith("已核对预览")).check().run()
     button(page, "确认当前转换含义").click().run()
     assert not page.exception
@@ -131,7 +136,7 @@ def test_full_segment_banners_speak_page_affordances_not_cli_commands(data_page)
             assert token not in banners, f"{token} 不应出现在 {next_action(chosen)} 态横幅"
 
     confirmed = service.apply_analysis(session, analysis())
-    confirmed = service.confirm(confirmed.session_id, confirmed.revision)
+    confirmed = confirm_preview(service, confirmed)
     assert next_action(confirmed) == "awaiting_full_data"
     assert_banner_contract(
         confirmed, "全量数据验证", "按已确认方案验证全量数据", "尚未认定可以正式训练"
@@ -139,7 +144,7 @@ def test_full_segment_banners_speak_page_affordances_not_cli_commands(data_page)
 
     full_session = service.create("根据客户首次描述预测类别", "工单全量.csv", CSV, scope="full")
     full_session = service.apply_analysis(full_session, analysis())
-    full_session = service.confirm(full_session.session_id, full_session.revision)
+    full_session = confirm_preview(service, full_session)
     assert next_action(full_session) == "awaiting_full_validation"
     assert_banner_contract(full_session, "全量数据验证", "按已确认方案验证全量数据")
 
@@ -470,7 +475,7 @@ def test_full_upload_review_and_confirm(data_page, monkeypatch):
 
     service, session, page = data_page
     session = service.apply_analysis(session, analysis())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     upload_full_file(monkeypatch, FULL)
     page.run()
     page.selectbox(key="intake_select").select(session.session_id).run()
@@ -489,7 +494,7 @@ def test_full_upload_review_and_confirm(data_page, monkeypatch):
 def test_full_upload_blockers_cannot_be_confirmed(data_page, monkeypatch):
     service, session, page = data_page
     session = service.apply_analysis(session, analysis())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     upload_full_file(monkeypatch, "编号,客户描述,类别,处理结果\n10,破损,,补发\n".encode())
     page.run()
     page.selectbox(key="intake_select").select(session.session_id).run()
@@ -504,7 +509,7 @@ def test_full_initial_source_reuse_and_business_feedback_invalidation(data_page)
     service, _, page = data_page
     session = service.create("分类", "full.csv", CSV, scope="full")
     session = service.apply_analysis(session, analysis())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     page.run()
     page.selectbox(key="intake_select").select(session.session_id).run()
     button(page, "验证首次上传的全量文件").click().run()
@@ -1187,7 +1192,7 @@ def test_composed_full_sources_form_reads_designated_excel_sheets(data_page, mon
         session.session_id, session.revision, "labels", "labels.csv", LABELS
     )
     session = service.apply_analysis(session, combined_plan())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     holders = {"main": {"file": None}, "labels": {"file": None}}
     patch_uploader(monkeypatch, "全量原始资料：main", holders["main"])
     patch_uploader(monkeypatch, "全量原始资料：labels", holders["labels"])
@@ -1381,7 +1386,7 @@ def test_demo_full_companion_gated_by_digest_and_validates(data_page):
             ),
             model="baseline-deterministic",
         )
-        return service.confirm(updated.session_id, updated.revision)
+        return confirm_preview(service, updated)
 
     demo = confirmed(service.create(DEMO_GOAL, sample[0], sample[1], data_description="演示数据"))
     # 真实任务用内容不同的数据:夹具 CSV 与演示文件逐字节相同(旅程测试同一份数据),
@@ -1683,7 +1688,7 @@ def test_generation_demo_full_companion_validates_and_gates(data_page, monkeypat
         propose_baseline_analysis(session, target_column="标准答复", group_columns=("编号",)),
         model="ui",
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     page.run()
     page.selectbox(key="intake_select").select(session.session_id).run()
     assert not page.exception

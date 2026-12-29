@@ -6,6 +6,7 @@ import pytest
 
 from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_full_data_cli import invoke
 
 MAIN = "ticket,text\n1,杯子破了\n2,物流慢\n3,配件损坏\n".encode()
@@ -71,7 +72,7 @@ def composition_session(service, *, scope="sample"):
         session.session_id, session.revision, "labels", "labels.csv", LABELS, scope=scope
     )
     session = service.apply_analysis(session, combined_plan())
-    return service.confirm(session.session_id, session.revision)
+    return confirm_preview(service, session)
 
 
 def test_cli_add_source_then_validate_actual_full_tables(tmp_path):
@@ -97,7 +98,7 @@ def test_cli_add_source_then_validate_actual_full_tables(tmp_path):
     assert set(session.sources) == {"main", "labels"}
     assert "人工审核类别" in session.answers[-1]["answer"]
     session = service.apply_analysis(session, combined_plan())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     main_path, labels_path = tmp_path / "full-main.csv", tmp_path / "full-labels.csv"
     main_path.write_bytes(FULL_MAIN)
     labels_path.write_bytes(FULL_LABELS)
@@ -212,7 +213,7 @@ def test_replacing_named_source_stops_old_full_source_from_reuse(tmp_path):
     assert session.full_data.sources["labels"].digest != old_labels_digest
     assert "main" in session.full_data.sources
     session = service.apply_analysis(session, combined_plan())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_sources(session.session_id, session.revision)
     # 新全量来源与缓存的 main 不匹配时如实报告，不能继续显示旧全量标签。
     assert session.full_data.sources["labels"].digest != old_labels_digest

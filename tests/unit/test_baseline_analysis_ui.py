@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from tests.unit.keyless_confirmation import confirm_inputs
+from tests.unit.preview_confirmation import confirm_preview
 
 pytest.importorskip("streamlit")
 
@@ -208,7 +209,7 @@ def test_materialized_temporal_dataset_card_restates_policy_and_plain_summary(te
         ),
         model="baseline-deterministic",
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     full = (
         TEMPORAL_CSV
         + (

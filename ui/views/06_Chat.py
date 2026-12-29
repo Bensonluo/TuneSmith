@@ -44,13 +44,11 @@ st.set_page_config(page_title="模型试用", page_icon="💬", layout="wide")
 st.title("模型试用")
 if DISPLAY_ONLY:
     st.caption("本地工作台支持选择 LoRA 或合并模型，配置提示词与采样参数，流式查看模型回答。")
-    display_navigation(
-        "此展示环境未加载模型权重。可浏览示例任务的输入与监督答案，或查看历史实验记录。"
-    )
+    display_navigation("此展示环境未加载模型权重。可浏览示例任务的输入与监督答案，或体验虚构演示。")
     st.stop()
 st.caption(
     "选一个训练产物（adapter / 已合并模型）或任意底座，加载后直接对话——"
-    "训练完的模型不该只躺在 outputs/ 里。"
+    "这里用于探索单条回答。要判断业务效果，请在任务中使用固定题集对照。"
 )
 
 CUSTOM = "⌨️ 自定义（HF 名 / 本地底座路径）"

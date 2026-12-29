@@ -13,6 +13,7 @@ from src.workbench.business_evaluation import (
 from src.workbench.composition import CompositionRecipe, SourceRef, compose_sources
 from src.workbench.evaluation_diagnostics import EvaluationDiagnostics
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_business_evaluation import fixture_factory
 from tests.unit.test_business_evaluation import model_paths as model_paths
 from tests.unit.test_composed_intake import _workbook_bytes, analysis_for
@@ -77,7 +78,7 @@ def composed_task(tmp_path, *, legacy=False, with_adapter=False):
 
         plan = IntakeAnalysis.model_validate(plan_value)
     session = service.apply_analysis(session, plan)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_sources(session.session_id, session.revision)
     if legacy:
         # A pre-fix record collapsed the two views into one digest/row reference.

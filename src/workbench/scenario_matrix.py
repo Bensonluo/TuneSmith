@@ -130,17 +130,19 @@ def run_scenario(spec: ScenarioSpec, root: str | Path) -> ScenarioResult:
             result.stages["baseline_analysis"] = "passed"
 
         if result.blocked_at is None:
-            pending = service.start_contrast_check(session.session_id, session.revision)
-            targets = _answers_from_preview(session, source="sample")
-            mapping = {item["row_id"]: targets[item["row_id"]] for item in pending["items"]}
-            submitted = service.submit_contrast_check(
-                session.session_id, pending["check_id"], mapping
-            )
-            result.stages["contrast_check"] = (
-                "passed" if submitted["verdict"] == "verified" else "blocked"
-            )
-            if submitted["verdict"] != "verified":
-                result.blocked_at, result.blocked_message = "contrast_check", "配对错误"
+            for _ in range(2):
+                pending = service.start_contrast_check(session.session_id, session.revision)
+                targets = _answers_from_preview(session, source="sample")
+                mapping = {item["row_id"]: targets[item["row_id"]] for item in pending["items"]}
+                submitted = service.submit_contrast_check(
+                    session.session_id, pending["check_id"], mapping
+                )
+                result.stages["contrast_check"] = (
+                    "passed" if submitted["verdict"] == "verified" else "blocked"
+                )
+                if submitted["verdict"] != "verified":
+                    result.blocked_at, result.blocked_message = "contrast_check", "配对错误"
+                    break
 
         if result.blocked_at is None:
             session = service.confirm(session.session_id, session.revision)

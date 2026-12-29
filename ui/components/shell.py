@@ -22,7 +22,7 @@ def render_environment() -> None:
         st.html('<div class="ts-sidebar-rule"></div>')
         st.caption("云端展示环境" if runtime.DISPLAY_ONLY else "本地工作台")
         if runtime.DISPLAY_ONLY:
-            st.caption("浏览示例与历史验证记录；执行操作在本地工作台完成。")
+            st.caption("只读浏览示例与可用记录。创建任务和训练请使用本地工作台。")
         with st.expander("运行环境"):
             for package, label in (
                 ("streamlit", "界面"),

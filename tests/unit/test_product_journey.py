@@ -15,6 +15,7 @@ from unittest.mock import patch
 import pytest
 
 from tests.unit.keyless_confirmation import confirm_inputs
+from tests.unit.preview_confirmation import confirm_preview
 
 pytest.importorskip("datasets")
 pytest.importorskip("peft")
@@ -139,7 +140,7 @@ def test_zero_agent_journey_from_goal_to_trained_adapter(journey):
     )
     assert intake.contrast_check_status(session.session_id)["verdict"] == "verified"
     # ④ 样例确认
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     # ⑤ 全量验证 + 确认
     session = intake.validate_full_data(
         session.session_id, session.revision, "全量工单.csv", FULL_TICKETS
@@ -225,7 +226,7 @@ def test_demo_task_zero_key_journey_to_preflight(journey):
         {item["row_id"]: targets[item["row_id"]] for item in pending["items"]},
     )
     assert intake.contrast_check_status(session.session_id)["verdict"] == "verified"
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     session = intake.validate_full_data(session.session_id, session.revision, full[0], full[1])
     session = intake.confirm_full_data(session.session_id, session.revision)
     pending = intake.start_label_verification(session.session_id, session.revision)
@@ -277,7 +278,7 @@ def test_open_generation_journey_to_real_trained_adapter(journey):
     )
     assert "完整答复内容" in session.analysis.recipe.instruction
     assert session.analysis.recipe.input_render == "plain"
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     session = intake.validate_full_data(session.session_id, session.revision, "全量.csv", OPEN_FULL)
     session = intake.confirm_full_data(session.session_id, session.revision)
 
@@ -336,7 +337,7 @@ def _open_session(journey):
         propose_baseline_analysis(session, target_column="标准答复", group_columns=("编号",)),
         model="journey-open",
     )
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     session = intake.validate_full_data(session.session_id, session.revision, "全量.csv", OPEN_FULL)
     session = intake.confirm_full_data(session.session_id, session.revision)
     pending = intake.start_label_verification(session.session_id, session.revision, sample_size=2)
@@ -418,7 +419,7 @@ def test_extraction_journey_to_real_trained_adapter(journey):
     assert session.analysis.recipe.instruction.startswith("根据客户描述对应工单编号")
     assert "具体值" in session.analysis.recipe.instruction
     assert "以下之一" not in session.analysis.recipe.instruction
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     full = "编号,客户描述,工单号\n" + "".join(
         f"{i:03d},问题描述第{i}种,GD-{i:03d}\n" for i in range(1, 13)
     )

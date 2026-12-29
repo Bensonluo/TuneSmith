@@ -6,6 +6,7 @@ from copy import deepcopy
 
 from src.workbench.answer_sheet import answer_sheet_csv, answer_sheet_lineage
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_answer_sheet_cli import invoke
 from tests.unit.test_composed_intake import _workbook_bytes, analysis_for
 
@@ -70,7 +71,7 @@ def test_full_composition_sheet_uses_full_sources_not_sample(tmp_path):
         session.session_id, session.revision, "labels", "sample.xlsx", sample, sheet="标签"
     )
     session = service.apply_analysis(session, analysis_for(session))
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_sources(
         session.session_id,
         session.revision,

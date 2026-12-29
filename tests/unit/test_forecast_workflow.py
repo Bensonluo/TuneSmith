@@ -8,6 +8,7 @@ from src.workbench.evaluation_suites import EvalSuiteService, evaluation_cases
 from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService, next_action
 from src.workbench.training_preflight import _verified_partitions
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_composed_intake import rows_bytes
 from tests.unit.test_forecast_labels import step
 
@@ -94,7 +95,7 @@ def run_workflow(root):
     session = service.apply_analysis(session, analysis)
     assert next_action(session) == "review_preview"
     assert session.preview.rows[-1].target is None
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_sources(session.session_id, session.revision, files)
     assert next_action(session) == "review_full_data"
     session = service.confirm_full_data(session.session_id, session.revision)

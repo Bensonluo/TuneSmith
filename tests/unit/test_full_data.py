@@ -3,6 +3,7 @@
 import pytest
 
 from src.workbench.intake_service import IntakeService, next_action
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_intake import CSV, analysis, recipe
 
 FULL = "编号,客户描述,类别,处理结果\n100,收到破杯,质量,补发\n101,快递太慢,物流,查询\n102,杯把断了,质量,补发\n".encode()
@@ -23,7 +24,7 @@ def approved(service, *, scope="sample", target_kind="categorical", group_column
         if role.role == "group" and role.column not in plan.group_columns:
             role.role = "metadata"
     session = service.apply_analysis(session, proposal)
-    return service.confirm(session.session_id, session.revision)
+    return confirm_preview(service, session)
 
 
 def test_full_validation_preserves_sample_identity_and_original_bytes(service):
@@ -154,7 +155,7 @@ def test_business_changes_invalidate_full_report_but_preserve_its_evidence(servi
     assert next_action(session) == "awaiting_analysis"
     session = service.apply_analysis(session, analysis())
     assert session.full_data.status == "stale"
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     assert next_action(session) == "awaiting_full_data"
     with pytest.raises(ValueError):
         service.confirm_full_data(session.session_id, session.revision)

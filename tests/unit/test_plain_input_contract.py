@@ -8,6 +8,7 @@ from src.workbench.intake_models import FieldBinding, FieldRole, IntakeAnalysis
 from src.workbench.intake_service import IntakeService
 from src.workbench.recipes import preview_recipe
 from src.workbench.sources import content_digest
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_intake import CSV, analysis, recipe
 from tests.unit.test_data_materialize import FULL, SAMPLE, _analysis
 
@@ -51,7 +52,7 @@ def test_legacy_invalid_renderer_can_be_read_but_not_rematerialized(tmp_path):
     plan.recipe.inputs.append(FieldBinding(column="customer", label="客户"))
     session = service.create("分类", "sample.csv", SAMPLE)
     session = service.apply_analysis(session, plan)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "full.csv", FULL)
     session = service.confirm_full_data(session.session_id, session.revision)
     session = service.materialize_dataset(session.session_id, session.revision)

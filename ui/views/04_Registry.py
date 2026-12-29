@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 
 st.set_page_config(page_title="模型与版本", page_icon="🏛️", layout="wide")
 st.title("🏛️ 模型与版本")
+st.caption("核对模型版本、来源和导出文件。注册状态与业务验收、导出文件核验分别记录。")
 
 source = st.segmented_control(
     "记录来源",

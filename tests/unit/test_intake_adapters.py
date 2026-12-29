@@ -10,6 +10,7 @@ from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService, next_action
 from src.workbench.sandbox import TransformSandbox
 from src.workbench.sources import read_source
+from tests.unit.preview_confirmation import confirm_preview
 
 RAW = b"raw,label\ncode:0012,A\ncode:0013,B\n"
 FULL = b"raw,label\ncode:0021,A\ncode:0022,B\ncode:0023,A\n"
@@ -115,7 +116,7 @@ def test_regex_adapter_through_full_data_and_immutable_partitions(real_sandbox, 
     assert session.adapter_report["origins"]["r000001"] == [
         {"source_digest": raw_digest, "row_id": "r000001"}
     ]
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "full.csv", FULL)
     assert next_action(session) == "review_full_data"
     raw_full_digest = session.full_data.sources["main"].digest
@@ -176,7 +177,7 @@ def test_source_change_never_reuses_old_preview(real_sandbox, tmp_path):
     session = service.apply_analysis(session, analysis())
     original_spec = session.adapter_report["spec_digest"]
     original_source = session.source.digest
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     changed = adapter(source_code=CODE + "\n# revised source version\n")
     session = service.apply_analysis(session, analysis(changed))
     assert session.adapter_report["spec_digest"] != original_spec

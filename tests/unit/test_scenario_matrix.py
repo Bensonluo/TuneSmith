@@ -7,6 +7,7 @@ import pytest
 
 from src.workbench.scenario_matrix import ScenarioSpec, run_matrix, run_scenario
 from src.workbench.scenario_specs import builtin_scenarios
+from tests.unit.preview_confirmation import confirm_preview
 
 CLEAN_SAMPLE = ("编号,客户描述,类别\n001,杯子破损,质量\n002,物流未更新,物流\n").encode()
 CLEAN_FULL = (
@@ -212,7 +213,7 @@ def test_excel_second_sheet_selected_passes_full_journey(tmp_path):
         pending["check_id"],
         {item["row_id"]: targets[item["row_id"]] for item in pending["items"]},
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, spec.full_name, spec.full, sheet=spec.full_sheet
     )
@@ -818,7 +819,7 @@ def test_duplicate_header_row_in_sample_passes_without_sample_side_check(tmp_pat
     assert junk.target == "类别", junk
 
     # 该行只污染样例确认旅程,不进入物化数据集(物化只消费全量预览,全量为干净 10 行)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, spec.full_name, spec.full
     )
@@ -947,7 +948,7 @@ def test_target_meaning_reversal_warned_then_blocked_at_blind_verification(tmp_p
         pending["check_id"],
         {item["row_id"]: targets[item["row_id"]] for item in pending["items"]},
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, spec.full_name, spec.full
     )
@@ -1145,7 +1146,7 @@ def test_numeric_continuous_target_treated_as_categorical(tmp_path):
         pending["check_id"],
         {item["row_id"]: targets[item["row_id"]] for item in pending["items"]},
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, spec.full_name, spec.full
     )
@@ -1209,7 +1210,7 @@ def test_row_order_reversed_full_passes_and_reupload_stays_content_stable(tmp_pa
         pending["check_id"],
         {item["row_id"]: targets[item["row_id"]] for item in pending["items"]},
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
 
     session = service.validate_full_data(
         session.session_id, session.revision, spec.full_name, ordered_full
@@ -1319,7 +1320,7 @@ def test_rare_category_only_in_holdout_disclosed_in_materialize_statistics(tmp_p
         pending["check_id"],
         {item["row_id"]: targets[item["row_id"]] for item in pending["items"]},
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, spec.full_name, spec.full
     )
@@ -1374,7 +1375,7 @@ def test_exact_duplicate_rows_disclosed_in_materialize_statistics(tmp_path):
         pending["check_id"],
         {item["row_id"]: targets[item["row_id"]] for item in pending["items"]},
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, spec.full_name, spec.full
     )
@@ -1431,7 +1432,7 @@ def test_open_generation_scenario_exercises_review_mode_and_text_contract(tmp_pa
     assert analysis.recipe.input_render == "plain"
     assert "以下之一" not in analysis.recipe.instruction
     session = service.apply_analysis(session, analysis, model="pin")
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "f.csv", spec.full)
     session = service.confirm_full_data(session.session_id, session.revision)
     pending = service.start_label_verification(session.session_id, session.revision, sample_size=2)

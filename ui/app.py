@@ -14,7 +14,7 @@ from ui.components.workspace import render_workspace
 
 st.set_page_config(
     page_title="TuneSmith — 业务模型工作台",
-    page_icon=":material/model_training:",
+    page_icon=Path(__file__).resolve().parent / "assets" / "icon.svg",
     layout="wide",
     initial_sidebar_state="auto",
 )

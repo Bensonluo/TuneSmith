@@ -37,7 +37,7 @@ logger = logging.getLogger("qlora")
 
 st.set_page_config(page_title="评测证据", page_icon="🎯", layout="wide")
 st.title("🎯 评测证据")
-st.caption("查看评测指标、分组差异与错误样本；业务验收在对应任务中完成。")
+st.caption("按记录来源查看指标、分组差异和错误样本。业务验收在对应任务中完成。")
 
 apply_task_handoff_source(
     key="evaluation-history",
@@ -91,7 +91,7 @@ if not domains:
 
             imported = 0
             with st.spinner("正在扫描并导入历史评测结果到 MLflow…"):
-                for domain_dir in DOMAINS_DIR.iterdir():
+                for domain_dir in DOMAINS_DIR.iterdir() if DOMAINS_DIR.is_dir() else ():
                     if not domain_dir.is_dir() or domain_dir.name.startswith("_"):
                         continue
                     results_dir = domain_dir / "data" / "results"

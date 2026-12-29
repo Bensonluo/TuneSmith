@@ -16,6 +16,7 @@ from src.workbench.evaluation_suites import (
 )
 from src.workbench.intake_service import IntakeService, next_action
 from src.workbench.training_runs import TrainingRunService, _require_verified_labels
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_correction_proposals import (
     _full,
     _load,
@@ -694,7 +695,7 @@ def test_keyless_strip_recipe_can_reconstruct_resubmit_and_apply_correction_batc
     assert [step.operation for step in analysis.recipe.inputs[0].transforms] == ["strip"]
     session = confirm_inputs(intake, session, analysis)
     session = intake.apply_analysis(session, analysis, model="baseline-deterministic")
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     session = intake.validate_full_data(session.session_id, session.revision, "full.csv", full)
     session = intake.confirm_full_data(session.session_id, session.revision)
     session = intake.materialize_dataset(

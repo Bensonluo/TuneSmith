@@ -19,6 +19,7 @@ from src.workbench.intake_service import (
     IntakeService,
     contrast_question_note,
     contrast_streak_banner,
+    needs_contrast_check,
     next_action,
     next_action_phrase,
 )
@@ -2252,15 +2253,13 @@ def main() -> int:
                 for line in summarize_analysis(session.analysis.model_dump(), session.tool_trace):
                     print(line, file=sys.stderr)
         elif args.command == "confirm":
-            session = service.confirm(args.session_id, args.revision)
-            # 对比核验是软门禁：确认不因未核验而阻断（区别于盲标的硬门禁），但
-            # stderr 必须如实报告当前配对状态——尚未核验、连胜不足二连对、
-            # 达标、最近配错四种状态都不静默，CLI 用户与页面用户读到同一事实。
+            session = service.load(args.session_id)
             status = service.contrast_check_status(session.session_id)
-            if status is None:
+            if not needs_contrast_check(session):
+                print("样例无法组成不同答案的配对题，请逐条核对输入和答案。", file=sys.stderr)
+            elif status is None:
                 print(
-                    "对比核验：当前方案尚未做过配对核验；建议先运行 contrast-check "
-                    "核对业务含义后再确认。",
+                    "对比核验：当前方案尚未做过配对核验。请运行 contrast-check 和 contrast-check-submit。",
                     file=sys.stderr,
                 )
             elif status["verdict"] == "verified" and status["needs_second_round"]:
@@ -2286,6 +2285,7 @@ def main() -> int:
                     + contrast_question_note(status),
                     file=sys.stderr,
                 )
+            session = service.confirm(args.session_id, args.revision)
         elif args.command == "full-validate":
             session = service.validate_full_data(
                 args.session_id,

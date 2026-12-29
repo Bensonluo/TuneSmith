@@ -49,7 +49,9 @@ def _stores(project_root: Any, read_only: bool, revision: int) -> dict[str, Any]
     }
 
 
-def render_pretraining_decision(session: Any, *, read_only: bool) -> dict[str, Any] | None:
+def render_pretraining_decision(
+    session: Any, *, read_only: bool
+) -> tuple[dict[str, Any] | None, int | None]:
     """The task-page section. A store problem is reported and the page goes on."""
     from ui import config
 
@@ -58,13 +60,15 @@ def render_pretraining_decision(session: Any, *, read_only: bool) -> dict[str, A
         stores = _stores(config.PROJECT_ROOT, read_only, session.revision)
     except (OSError, ValueError) as exc:
         st.error(f"训练前的决定暂不可用（原因：{exc}）。不影响任务的其他部分。")
-        return None
+        return None, None
     decisions = stores["decisions"]
 
     latest = None
+    score_count = None
     try:
         latest = decisions.latest(session)
         scores = decisions.available_scores(session)
+        score_count = len(scores)
     except (OSError, ValueError) as exc:
         st.error(f"读取已有决定失败（原因：{exc}）。")
         scores = []
@@ -81,7 +85,7 @@ def render_pretraining_decision(session: Any, *, read_only: bool) -> dict[str, A
 
     if read_only:
         st.caption("展示模式只浏览已有决定，不记录新的。")
-        return latest
+        return latest, score_count
 
     st.write("**记下这次的决定**")
     options = {outcome: f"{OUTCOME_NAMES[outcome]}" for outcome in OUTCOMES}
@@ -172,4 +176,4 @@ def render_pretraining_decision(session: Any, *, read_only: bool) -> dict[str, A
     shown = st.session_state.pop(f"pd_saved_{sid}", None)
     if shown:
         st.success(f"已记录决定 {shown[:12]}。没有启动训练，也没有冻结验收标准。")
-    return latest
+    return latest, score_count

@@ -18,6 +18,7 @@ from ui.runtime import DISPLAY_ONLY, action_button
 
 st.set_page_config(page_title="实验记录", page_icon="📊", layout="wide")
 st.title("📊 实验记录")
+st.caption("按来源查看运行参数、耗时和指标。训练完成后，仍需回到业务任务检查对照与独立验收。")
 
 if render_archive_source(key="experiments-history", local_label="本地实验"):
     st.stop()
@@ -93,7 +94,9 @@ if runs.empty:
             "展示环境暂无实验记录，可先浏览示例任务的数据与核验过程。", experiments=False
         )
         st.stop()
-    st.info("暂无实验记录。请先在训练实验室（Training Lab）发起训练。")
+    st.info(
+        "暂无实验记录。已有业务任务可在「目标与数据」继续。独立实验可从训练实验室（Training Lab）开始。"
+    )
     # st.stop 封页前给出最后一条出路（R108 06 页范式）：否则用户只能靠侧栏自救
     if st.button("🏋️ 去训练实验室", type="primary"):
         st.switch_page("views/00_Training_Lab.py")

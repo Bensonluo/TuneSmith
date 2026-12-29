@@ -19,23 +19,24 @@ def render_delivery_handoff(
     artifact_dir: str | Path | None = None,
     project_root: Path | None = None,
     inline: bool = False,
-) -> None:
+) -> dict | None:
     """Show compact facts without writing anything; errors are shown, never hidden."""
     root = project_root or PROJECT_ROOT
     try:
         summary = DeliveryHandoffService(root).summarize(run, artifact_dir=artifact_dir)
     except Exception as exc:  # page boundary: a broken handoff must not break the run list
         st.warning(f"读取交付交接摘要失败：{exc}。本摘要只读，未改动任何模型或注册状态。")
-        return
+        return None
     if inline:
         for line in handoff_lines(summary):
             st.caption(line)
-        return
+        return summary
     with st.expander(_EXPANDER_LABEL):
         for line in handoff_lines(summary):
             st.caption(line)
         with st.expander("查看可携带摘要 JSON（不含最终测试内容）"):
             st.json(summary)
+    return summary
 
 
 def render_merged_handoff(

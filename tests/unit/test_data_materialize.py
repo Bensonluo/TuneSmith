@@ -14,6 +14,7 @@ from src.workbench.intake_models import (
 )
 from src.workbench.intake_service import IntakeService, next_action
 from src.workbench.materialize import dataset_is_current
+from tests.unit.preview_confirmation import confirm_preview
 
 SAMPLE = b"customer,order,text,label\nsample-c,sample-o,sample text,yes\n"
 FULL = (
@@ -78,7 +79,7 @@ def _full(service, *, data=FULL, group_columns=None, confirm=True):
     groups = ["customer", "order"] if group_columns is None else group_columns
     session = service.create("根据业务文本分类", "sample.csv", SAMPLE)
     session = service.apply_analysis(session, _analysis(groups))
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "full.csv", data)
     if confirm:
         session = service.confirm_full_data(session.session_id, session.revision)

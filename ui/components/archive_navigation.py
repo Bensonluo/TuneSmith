@@ -51,21 +51,26 @@ def render_archive_source(
     if selected != PUBLIC_SOURCE:
         return EvidenceSource("local") if task_label else False
     from ui.components.showcase import render_history
+    from ui.components.walkthrough import walkthrough_link
+    from ui.showcase import R149_SOURCE
 
+    root = Path(__file__).resolve().parents[2]
     with st.container(horizontal=True, gap="medium"):
-        if st.button(
+        if not (root / "docs/validation" / R149_SOURCE).is_file():
+            walkthrough_link(key=f"{key}-demo", primary=True)
+        elif st.button(
             "浏览全部历史档案", key=f"{key}-browse-archive", icon=":material/auto_stories:"
         ):
             st.switch_page("views/08_Showcase.py")
         if st.button("打开目标与数据", key=f"{key}-browse-task", icon=":material/assignment:"):
             st.switch_page("views/07_Data_Intake.py")
-    render_history(Path(__file__).resolve().parents[2], key_prefix=key)
+    render_history(root, key_prefix=key)
     return EvidenceSource("public") if task_label else True
 
 
 def archive_link() -> None:
     if st.button(
-        "先看一份完整的历史验证：数据、训练曲线与四模型对照",
+        "浏览示例与历史",
         icon=":material/auto_stories:",
         key="empty-open-archive",
     ):

@@ -1,7 +1,7 @@
 """对比核验 CLI:三道语义安全关卡中曾唯一缺 CLI 的那道,agent 路径补齐。
 
 stdout 纯 JSON、stderr 人读;判定与连胜口径(二连对)如实亮出;confirm 的
-stderr 如实报告当前配对状态——软门禁语义,不阻断但四种状态都不静默。
+stderr 如实报告当前配对状态——满足两轮要求后才允许确认。
 """
 
 import json
@@ -36,7 +36,7 @@ def _targets(service, session_id):
 
 
 def test_contrast_cli_mismatch_is_reported_and_confirm_hint_is_honest(tmp_path):
-    """配错留档不阻断确认(软门禁),但判定行与 confirm 提示都不静默。"""
+    """配错留档并阻断确认,但判定行与 confirm 提示都不静默。"""
     service, session = _store(tmp_path)
     started = invoke(service, "contrast-check", session.session_id, "--revision", session.revision)
     assert started.returncode == 0, started.stderr
@@ -70,9 +70,10 @@ def test_contrast_cli_mismatch_is_reported_and_confirm_hint_is_honest(tmp_path):
     assert "判定：mismatch（0/2 配对正确）" in submitted.stderr
     assert "盲点头" in submitted.stderr, "配错的 verdict_note 必须点名盲点头风险"
 
-    # confirm 不因配错被阻断(软门禁语义),但 stderr 如实报告最近配对错误。
+    # confirm 必须拒绝错误配对，stderr 如实报告最近配对错误。
     confirmed = invoke(service, "confirm", session.session_id, "--revision", session.revision)
-    assert confirmed.returncode == 0, confirmed.stderr
+    assert confirmed.returncode != 0
+    assert service.load(session.session_id).confirmed_revision is None
     assert "对比核验：最近一次配对错误" in confirmed.stderr
     assert "请重新查看预览" in confirmed.stderr
 
@@ -176,7 +177,8 @@ def test_contrast_cli_confirm_after_a_mismatch_also_says_the_question_will_repea
     assert "之前答对是碰巧蒙对" not in submitted.stderr, "no round was answered correctly"
 
     confirmed = invoke(service, "confirm", session.session_id, "--revision", session.revision)
-    assert confirmed.returncode == 0, confirmed.stderr
+    assert confirmed.returncode != 0
+    assert service.load(session.session_id).confirmed_revision is None
     assert "对比核验：最近一次配对错误" in confirmed.stderr
     assert "答案不同的输入只有两条，下一组题会与这一组相同（无法换题）" in confirmed.stderr, (
         "a retry can only repeat the question: the CLI must not imply otherwise"
@@ -197,7 +199,8 @@ def test_contrast_cli_confirm_after_one_round_says_the_retry_will_repeat(tmp_pat
     assert invoke(service, *args).returncode == 0
 
     confirmed = invoke(service, "confirm", session.session_id, "--revision", session.revision)
-    assert confirmed.returncode == 0, confirmed.stderr
+    assert confirmed.returncode != 0
+    assert service.load(session.session_id).confirmed_revision is None
     assert "还需再连续配对正确一轮（二连对）才算真正看清" in confirmed.stderr
     assert "答案不同的输入只有两条，下一组题会与这一组相同（无法换题）" in confirmed.stderr, (
         "the one-round line of confirm must not imply that the next round changes the question"
@@ -205,10 +208,11 @@ def test_contrast_cli_confirm_after_one_round_says_the_retry_will_repeat(tmp_pat
 
 
 def test_contrast_cli_confirm_without_check_suggests_contrast_check_first(tmp_path):
-    """未核验直接确认不阻断,但提示先做配对核验——建议而非门禁。"""
+    """未核验不能直接确认。"""
     service, session = _store(tmp_path)
     confirmed = invoke(service, "confirm", session.session_id, "--revision", session.revision)
-    assert confirmed.returncode == 0, confirmed.stderr
+    assert confirmed.returncode != 0
+    assert service.load(session.session_id).confirmed_revision is None
     assert "尚未做过配对核验" in confirmed.stderr
     assert "contrast-check" in confirmed.stderr
 

@@ -9,6 +9,7 @@ from src.data_flywheel.dataset_registry import LocalDatasetRegistry
 from src.workbench.composition import CompositionRecipe, compose_sources
 from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService, next_action
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_composition import join
 from tests.unit.test_data_intake import ScriptedModel
 
@@ -102,7 +103,7 @@ def test_agent_composition_is_real_and_full_sources_keep_lineage(tmp_path):
     assert session.sources["main"] == original.source
     assert session.source.digest != original.source.digest
     assert session.preview.rows[0].target == "咨询"
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     with pytest.raises(ValueError, match="每份全量"):
         service.validate_full_sources(session.session_id, session.revision)
     session = service.validate_full_sources(session.session_id, session.revision, files(8))
@@ -157,7 +158,7 @@ def test_full_declared_sources_can_be_reused_without_reupload(tmp_path):
     service = IntakeService(tmp_path)
     session = setup(service, "full")
     session = service.apply_analysis(session, analysis_for(session))
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision)
     assert session.full_data.source.scope == "full"
     assert len(session.full_data.sources) == 2
@@ -211,7 +212,7 @@ def excel_files():
 def confirmed_composition_session(service):
     session = setup(service)
     session = service.apply_analysis(session, analysis_for(session))
-    return service.confirm(session.session_id, session.revision)
+    return confirm_preview(service, session)
 
 
 def test_validate_full_sources_reads_designated_sheet_per_alias(tmp_path):

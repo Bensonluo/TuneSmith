@@ -154,12 +154,14 @@ Choose a provider, enter its API address, a tool-capable model and your API key,
 then test the connection. The key stays in the current session; sending task data
 to a remote service requires your consent. Basic analysis works without a key.
 
-**First time / no API key?** Expand 「第一次使用？用内置演示任务开始」 on the
-new-task screen — one click creates a fictional after-sales-ticket task whose
-every step (basic analysis, preview confirmation, contrast check, blind label
-verification) is identical to a real task, reaching the pre-training checks with
-no API key at all. To continue to actual fine-tuning, prepare a local base model
-first (0.6B has the smallest disk footprint):
+**First time / no API key?** Choose 「体验工单分类演示」 for a read-only
+walkthrough. To create a separate local task, choose 「用这份数据开始」 on
+the ticket example or expand 「第一次使用？用内置演示任务开始」 on the new-task
+screen. Run basic analysis and check the preview. When the sample has two
+distinct answers, match both inputs correctly in two consecutive rounds
+before confirming the preview. Full data has a separate blind label check.
+You can reach pre-training checks without an API key. To fine-tune, prepare
+a local base model first (0.6B has the smallest disk footprint).
 
 ```bash
 hf download Qwen/Qwen3-0.6B --local-dir models/Qwen3-0.6B
@@ -594,7 +596,9 @@ python scripts/launch_dashboard.py
 # 打开 http://localhost:8501
 ```
 
-打开页面后先到「任务总览」(任务、下一步动作和已有证据都在这里),点「目标与数据」新建或继续任务:第一次使用可展开「第一次使用？用内置演示任务开始」一键创建虚构售后工单任务,全程不需要任何 API 密钥就能走到训练前检查。之后再次打开先从「任务总览」回到原任务,或在「目标与数据」审阅新一批纠正并生成下一版数据;要继续走到微调训练,先准备一个本地基础模型(0.6B 磁盘占用最小):
+第一次使用可在「任务总览」选择「体验工单分类演示」，只读了解如何决定是否训练。在本地点击工单样例的「用这份数据开始」，或在「目标与数据」展开「第一次使用？用内置演示任务开始」，即可创建独立任务。基础分析无需密钥。样例有两种以上不同答案时，连续两轮配对正确后再勾选确认预览。全量数据另做盲标核验。
+
+下次从「任务总览」继续原任务，或在「目标与数据」审阅新一批纠正并生成下一版数据。决定试训后，先准备本地基础模型（0.6B 磁盘占用最小）。
 
 ```bash
 hf download Qwen/Qwen3-0.6B --local-dir models/Qwen3-0.6B

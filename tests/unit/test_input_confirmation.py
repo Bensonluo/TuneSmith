@@ -13,6 +13,7 @@ from src.workbench.input_confirmation import (
 from src.workbench.intake_models import IntakeSession
 from src.workbench.intake_service import IntakeService
 from tests.unit import test_workbench_training_runs as training_tests
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_input_review import GOAL, late_field_rows
 
 MOMENT_FIRST_CONTACT = "客户第一次留言、客服还没有做任何处理的时候"
@@ -263,7 +264,7 @@ def _keyless_dataset(intake, model, training):
     session = intake.create(GOAL, "tickets.csv", sample)
     session = _confirm(intake, session, ["first_message", "closure_action", "channel"])
     session = _apply(intake, session, excluded=())
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     session = intake.validate_full_data(
         session.session_id, session.revision, "full.csv", _csv(FULL_ROWS)
     )
@@ -324,7 +325,10 @@ def test_changing_inputs_invalidates_pairing_supervision_and_launch(training_env
 
     # The earlier blind check answered with the old inputs; it cannot vouch for these.
     assert changed.label_verification["stale"] is True
-    reviewed = intake.confirm(changed.session_id, changed.revision)
+    assert intake.contrast_check_status(changed.session_id) is None
+    with pytest.raises(ValueError, match="连续两轮正确配对"):
+        intake.confirm(changed.session_id, changed.revision)
+    reviewed = confirm_preview(intake, changed)
     reviewed = intake.load(
         intake.validate_full_data(
             reviewed.session_id, reviewed.revision, "full.csv", _csv(FULL_ROWS)
@@ -332,7 +336,7 @@ def test_changing_inputs_invalidates_pairing_supervision_and_launch(training_env
     )
     assert reviewed.full_data.approved_recipe_digest != session.full_data.approved_recipe_digest
     assert reviewed.label_verification["stale"] is True
-    assert intake.contrast_check_status(reviewed.session_id) is None
+    assert intake.contrast_check_status(reviewed.session_id)["streak"] == 2
     with patch("src.tracking.runner.TrainingRunner.launch_training") as launch:
         with pytest.raises(ValueError, match="已变化"):
             training.start(prepared["run_id"], reviewed)

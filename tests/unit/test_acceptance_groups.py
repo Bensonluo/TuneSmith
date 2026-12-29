@@ -8,6 +8,7 @@ import pytest
 from src.workbench.acceptance import AcceptanceService, independent_group_count
 from src.workbench.business_evaluation import EvaluationProtocol
 from src.workbench.report_summary import summarize_acceptance
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_acceptance import criteria, runtime
 from tests.unit.test_acceptance import model_paths as model_paths
 from tests.unit.test_data_materialize import SAMPLE, _analysis
@@ -22,7 +23,7 @@ def v09_task(tmp_path):
     service = IntakeService(tmp_path / "intake")
     session = service.create("根据业务文本分类", "sample.csv", SAMPLE)
     session = service.apply_analysis(session, _analysis(["customer"]))
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     rows = ["customer,order,text,label"]
     for group in range(1, 5):
         for item in range(1, 5):

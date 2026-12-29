@@ -509,9 +509,11 @@ else:
 st.caption("训练与证据 / 自定义训练")
 st.title("🏋️ 训练实验室")
 if DISPLAY_ONLY:
-    st.caption("可浏览 SFT、DPO、GRPO 配置；此环境不执行训练。历史验证记录在「实验记录」中查看。")
+    st.caption("只读展示 · 可浏览 SFT、DPO、GRPO 配置，本页不执行训练。")
 else:
-    st.caption("为已准备好的训练集选择底座、训练方式与资源配置。")
+    st.caption(
+        "为已准备好的训练集独立配置底座、方法与资源。要沿用业务任务的分区和评测依据，请在「目标与数据」中继续。"
+    )
 
 # Preset defaults
 preset = st.session_state.get("preset", None)

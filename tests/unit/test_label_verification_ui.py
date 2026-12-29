@@ -2,6 +2,8 @@
 
 import pytest
 
+from tests.unit.preview_confirmation import confirm_preview
+
 pytest.importorskip("streamlit")
 
 from tests.unit import test_data_intake_ui as intake_ui
@@ -456,7 +458,7 @@ def test_stale_warning_renders_after_revision(verify_page):
     service.apply_analysis(session, analysis)
     # 修订后重新确认全量,使核验进入 stale 态(与旅程一致)
     revised = service.load(session.session_id)
-    revised = service.confirm(revised.session_id, revised.revision)
+    revised = confirm_preview(service, revised)
     revised = service.validate_full_data(revised.session_id, revised.revision, "full.csv", FULL)
     revised = service.confirm_full_data(revised.session_id, revised.revision)
     # 新会话读取:同会话内控件序列随新增控件变化会触发 AppTest 的状态清理怪癖
@@ -516,7 +518,7 @@ def verify_open_page(data_page):
         propose_baseline_analysis(session, target_column="标准答复", group_columns=("编号",)),
         model="ui",
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "full.csv", full)
     session = service.confirm_full_data(session.session_id, session.revision)
     return service, session, page

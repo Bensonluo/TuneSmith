@@ -19,6 +19,7 @@ import pytest
 from scripts import data_intake
 from src.workbench.demo_task import DEMO_DESCRIPTION, DEMO_GOAL, is_demo_session
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview, pair_preview
 from tests.unit.test_data_intake import CSV, analysis
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -211,7 +212,7 @@ def test_baseline_analyze_replaces_prior_baseline_analysis(monkeypatch, capsys, 
     capsys.readouterr()
     # 确认样例后重跑:确认状态被替换打回原形,这是零密钥用户修复问题行后的循环。
     service = IntakeService(tmp_path / "intake")
-    confirmed = service.confirm(session_id, service.load(session_id).revision)
+    confirmed = confirm_preview(service, service.load(session_id))
     assert confirmed.confirmed_revision is not None, "前置:重跑前确已确认"
     code = _run(
         monkeypatch,
@@ -639,7 +640,7 @@ def test_zero_key_full_data_journey_via_full_validate(monkeypatch, capsys, tmp_p
     )
     capsys.readouterr()
     service = IntakeService(tmp_path / "intake")
-    # 对比核验是软门禁:未配对也可确认,confirm 尾行落到待全量数据态并点名验证入口。
+    pair_preview(service, service.load(session_id))
     assert (
         _run(
             monkeypatch,
@@ -767,6 +768,7 @@ def test_zero_key_full_data_journey_via_full_validate(monkeypatch, capsys, tmp_p
         == 0
     )
     capsys.readouterr()
+    pair_preview(service, service.load(full_session))
     assert (
         _run(
             monkeypatch,

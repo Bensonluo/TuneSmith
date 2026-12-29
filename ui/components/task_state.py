@@ -16,6 +16,27 @@ from src.workbench.task_next_action import (
     task_action,
 )
 
+WORKFLOW = (
+    ("目标与数据", "明确输入、答案与业务要求"),
+    ("数据核验", "真实预览、独立分区、预检"),
+    ("比较现有流程", "固定开发题，决定是否试训"),
+    ("按需训练", "按需微调，审阅退步与纠正"),
+    ("验收与交付", "独立验收，交接模型与证据"),
+)
+
+
+def render_workflow(state: TaskState | None = None) -> None:
+    items = []
+    for index, (title, detail) in enumerate(WORKFLOW):
+        active = ' aria-current="step"' if state and state.stage == index else ""
+        description = "" if state else f"<p>{detail}</p>"
+        items.append(
+            f'<li{active}><span class="ts-step-number">{index + 1:02d}</span>'
+            f"<b>{title}</b>{description}</li>"
+        )
+    variant = " ts-current-flow" if state else ""
+    st.html(f'<ol class="ts-workflow{variant}" aria-label="业务任务完整流程">{"".join(items)}</ol>')
+
 
 @dataclass(frozen=True)
 class TaskState:
@@ -25,6 +46,39 @@ class TaskState:
     attention: bool = False
     key: str = "preparation"
     anchor: str | None = None
+    preparation: str = ""
+
+    @property
+    def stage(self) -> int | None:
+        if self.key == "review_change":
+            return None
+        if self.key == "first_decision":
+            return 2
+        if self.key.startswith("final_acceptance_"):
+            return 4
+        if self.key == "preparation":
+            return {0: 0, 1: 1, 2: 1, 3: 1, 4: 2, 5: 3}.get(self.step)
+        if self.key in {
+            "compare_dev",
+            "record_decision",
+            "decided",
+            "monitor_run",
+            "confirm_run",
+            "recover_run",
+            "monitor_execution",
+            "monitor_iteration",
+            "confirm_warning",
+            "confirm_iteration",
+            "execute_iteration",
+            "recover_iteration",
+            "recover_execution",
+        }:
+            return 3
+        return None
+
+    @property
+    def stage_name(self) -> str:
+        return WORKFLOW[self.stage][0] if self.stage is not None else "阶段待核对"
 
 
 def _records_for(
@@ -52,13 +106,21 @@ def task_state(
         _records_for(session, records, project_root),
         project_root=project_root,
     )
+    label, hint = action.label, action.hint
+    if action.key == "preparation" and action.preparation == "review_preview":
+        label = "核对模型能看到的信息和期望答案"
+        hint = "请检查下面的输入和答案，确认预测时能拿到这些信息。"
+    elif action.key == "preparation" and action.preparation == "ready_for_training_preflight":
+        label = "先看看现有流程是否够用"
+        hint = "独立分区已生成。固定开发题后可直接评估现有流程，决定是否值得试训。"
     return TaskState(
-        label=action.label,
-        hint=action.hint,
+        label=label,
+        hint=hint,
         step=action.step,
         attention=action.attention,
         key=action.key,
         anchor=action.anchor,
+        preparation=action.preparation,
     )
 
 
@@ -69,17 +131,17 @@ def preparation_progress(
     project_root: str | None = None,
 ) -> TaskState:
     state = task_state(session, records, project_root=project_root)
-    eyebrow = "当前准备阶段" if state.key == "preparation" else "当前下一步"
+    from ui import runtime
+
+    render_workflow(state)
+    label, hint = state.label, state.hint
+    title = "当前阶段" if runtime.DISPLAY_ONLY else "下一步"
     st.html(
-        f'<div class="ts-next"><span class="ts-eyebrow">{eyebrow}</span>'
-        f"<h3>{escape(state.label)}</h3><p>{escape(state.hint)}</p></div>"
-        '<ol class="ts-preparation" aria-label="数据准备进度">'
-        + "".join(
-            f'<li class="{"is-current" if i == state.step else ""}"><span>{i + 1:02d}</span>{escape(label)}</li>'
-            for i, label in enumerate(PREPARATION_STEPS)
-        )
-        + "</ol>"
+        f'<div class="ts-next"><span class="ts-eyebrow">{escape(state.stage_name)} · {title}</span>'
+        f"<h3>{escape(label)}</h3><p>{escape(hint)}</p></div>"
     )
+    if runtime.DISPLAY_ONLY:
+        st.caption("只读展示 · 可查看当前进度与资料，实际操作需在本地工作台完成。")
     destination = {
         "first_decision": ("ts-first-decision", "查看训练前决定"),
         "compare_dev": ("ts-training-runs", "前往本轮训练与开发集对照"),
@@ -101,9 +163,47 @@ def preparation_progress(
     }.get(state.key)
     if state.key == "decided" and state.anchor and re.fullmatch(r"[0-9a-f]{32}", state.anchor):
         destination = ("ts-training-runs", "查看已记录的开发对照决定")
+    if state.key == "preparation":
+        destination = {
+            "awaiting_analysis": ("ts-analysis", "选择分析方式"),
+            "needs_business_answers": ("ts-analysis", "补充业务判断"),
+            "needs_capability": ("ts-analysis", "查看资料和能力缺口"),
+            "needs_recipe": ("ts-analysis", "完善转换方案"),
+            "needs_data_revision": ("ts-preview", "查看异常与冲突"),
+            "needs_labels": ("ts-preview", "查看缺少的答案"),
+            "review_preview": ("ts-pairing", "查看配对与确认"),
+            "awaiting_full_data": ("ts-full", "提供全量数据"),
+            "awaiting_full_validation": ("ts-full", "验证全量数据"),
+            "review_full_data": ("ts-full-review", "核对全量报告"),
+            "needs_full_data_revision": ("ts-full", "修订全量数据"),
+            "awaiting_dataset_split": ("ts-blind", "查看盲标核验与分区"),
+            "ready_for_training_preflight": ("ts-evidence", "对比现有流程"),
+            "preflight_passed": ("ts-training-runs", "查看训练方案"),
+        }.get(state.preparation)
+        if not session.preview and destination and destination[0] == "ts-preview":
+            destination = ("ts-analysis", "查看分析与资料问题")
     if destination:
         anchor, label = destination
-        st.markdown(f"[{label} ↓](#{anchor})")
+        if anchor in {"ts-training-runs", "ts-iterations"} and state.anchor:
+            anchor = "ts-current-record"
+        if runtime.DISPLAY_ONLY:
+            label = "浏览对应内容"
+    else:
+        anchor, label = "ts-source", "核对数据来源"
+    st.html(f'<a class="ts-jump" href="#{anchor}" target="_self">{label} ↓</a>')
+    if state.key == "preparation" and state.step == 4:
+        st.markdown("[已有试训计划，查看训练前检查 ↓](#ts-preflight)")
+    with st.expander(
+        "数据准备明细", expanded=state.key == "preparation" and state.step in {1, 2, 3}
+    ):
+        st.html(
+            '<ol class="ts-preparation" aria-label="数据准备进度">'
+            + "".join(
+                f'<li class="{"is-current" if i == state.step else ""}"><span>{i + 1:02d}</span>{escape(step)}</li>'
+                for i, step in enumerate(PREPARATION_STEPS)
+            )
+            + "</ol>"
+        )
     if (
         state.key == "record_decision"
         and state.anchor

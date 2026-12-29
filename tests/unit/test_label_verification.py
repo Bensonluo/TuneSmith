@@ -4,6 +4,7 @@ import pytest
 
 from src.workbench.intake_service import IntakeService
 from src.workbench.training_runs import TrainingRunService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_materialize import _full
 
 
@@ -126,7 +127,7 @@ def test_recipe_change_invalidates_previous_verification(store, tmp_path):
     analysis = deepcopy(session.analysis)
     analysis.recipe.inputs[0].transforms.append(Transform(operation="replace", old="x", new="y"))
     updated = service.apply_analysis(session, analysis)
-    updated = service.confirm(updated.session_id, updated.revision)
+    updated = confirm_preview(service, updated)
     updated = service.validate_full_data(updated.session_id, updated.revision, "full.csv", FULL)
     updated = service.confirm_full_data(updated.session_id, updated.revision)
     refreshed = service.load(updated.session_id)
@@ -332,7 +333,7 @@ def test_stale_verification_is_visible_after_revision(store, tmp_path):
     analysis = deepcopy(session.analysis)
     analysis.recipe.inputs[0].transforms.append(Transform(operation="replace", old="x", new="y"))
     updated = service.apply_analysis(session, analysis)
-    updated = service.confirm(updated.session_id, updated.revision)
+    updated = confirm_preview(service, updated)
     updated = service.validate_full_data(updated.session_id, updated.revision, "full.csv", FULL)
     updated = service.confirm_full_data(updated.session_id, updated.revision)
     refreshed = service.load(updated.session_id)
@@ -355,7 +356,7 @@ def test_blind_sampling_covers_rare_classes(tmp_path):
     service = IntakeService(tmp_path / "intake")
     session = service.create("根据客户首次描述预测类别", "工单.csv", CSV)
     session = service.apply_analysis(session, analysis())
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(
         session.session_id, session.revision, "full.csv", TWO_CLASS_FULL
     )
@@ -676,7 +677,7 @@ def test_source_revalidation_and_recipe_changes_do_not_launder_revealed_question
         analysis = deepcopy(session.analysis)
         analysis.recipe.instruction += "。请直接回答类别。"
         session = service.apply_analysis(session, analysis)
-        session = service.confirm(session.session_id, session.revision)
+        session = confirm_preview(service, session)
     header, *lines = FULL.decode().splitlines()
     # Reverse rows so reused row IDs now identify different questions; change answers too.
     reordered = ("\n".join([header, *reversed(lines)]) + "\n").replace(",yes", ",no").encode()
@@ -924,7 +925,7 @@ def _open_store(tmp_path):
         propose_baseline_analysis(session, target_column="标准答复", group_columns=("编号",)),
         model="test",
     )
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_data(session.session_id, session.revision, "full.csv", full)
     session = service.confirm_full_data(session.session_id, session.revision)
     return service, session

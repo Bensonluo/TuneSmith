@@ -6,6 +6,7 @@ from src.workbench.baseline_analysis import propose_baseline_analysis
 from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService, next_action_phrase
 from tests.unit.keyless_confirmation import confirm_inputs
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_data_intake import CSV
 
 
@@ -512,7 +513,7 @@ def test_baseline_temporal_applies_and_materializes_point_in_time(tmp_path):
     )
     assert session.preview is not None
     assert not any("尚未成熟" in row.issues[0] for row in session.preview.rows if row.issues)
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     full_header = "编号,描述,类别,记录时间,决策时间,窗口结束\n"
     full_body = (
         "".join(

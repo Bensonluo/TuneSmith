@@ -7,6 +7,7 @@
 import pytest
 
 from tests.unit.keyless_confirmation import confirm_inputs
+from tests.unit.preview_confirmation import confirm_preview
 
 pytest.importorskip("streamlit")
 
@@ -78,7 +79,7 @@ def test_page_journey_every_stage_shows_next_step(walker):
     stage("②已分析", ["对比核验", "确认当前转换含义"], ["真实转换预览"])
 
     # ③ 样例确认后: 全量数据入口
-    context["session"] = service.confirm(context["session"].session_id, context["session"].revision)
+    context["session"] = confirm_preview(service, context["session"])
     stage("③已确认样例", ["全量数据验证", "验证"], ["全量数据验证"])
 
     # ④ 全量验证后: 确认全量按钮

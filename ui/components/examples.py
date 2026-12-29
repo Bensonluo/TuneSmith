@@ -32,7 +32,7 @@ def render_examples(root: Path) -> None:
             message += "其余示例仍可浏览。"
         st.warning(message)
     if not examples:
-        st.caption("当前没有可用的示例资料，可直接创建自己的业务任务。")
+        st.caption("当前没有可用的示例资料。可体验工单分类演示，或在本地创建自己的业务任务。")
         return
 
     by_id = {example["id"]: example for example in examples}
@@ -75,6 +75,8 @@ def render_examples(root: Path) -> None:
             )
             if selected:
                 st.markdown("[前往已选数据 ↓](#example-data)")
+            if runtime.DISPLAY_ONLY:
+                st.caption("此处只读，创建任务需在本地工作台操作。")
             if runtime.action_button(
                 "用这份数据开始",
                 key=f"showcase-create-{example['id']}",

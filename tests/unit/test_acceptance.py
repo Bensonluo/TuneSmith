@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit.preview_confirmation import confirm_preview
+
 pytest.importorskip("datasets")
 pytest.importorskip("transformers")
 
@@ -482,7 +484,7 @@ def test_short_unique_extraction_uses_same_exact_rule_for_final_acceptance(model
     analysis = _analysis(["customer", "order"])
     analysis.recipe.targets[0].value_kind = "unspecified"
     session = intake.apply_analysis(session, analysis)
-    session = intake.confirm(session.session_id, session.revision)
+    session = confirm_preview(intake, session)
     session = intake.validate_full_data(session.session_id, session.revision, "full.csv", rows(12))
     session = intake.confirm_full_data(session.session_id, session.revision)
     session = intake.materialize_dataset(session.session_id, session.revision)

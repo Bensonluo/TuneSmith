@@ -78,10 +78,9 @@ def test_experiments_empty_branch_exit_before_stop():
     钉批量同步补 switch<stop 断言(生而绿,披露):旧三断言下把 switch
     挪到 st.stop 之后仍全绿——接线死了只有旅程钉能抓,补上后结构钉也抓。"""
     source = _source(PAGE_EXP)
-    assert 'st.info("暂无实验记录。请先在训练实验室（Training Lab）发起训练。")' in source
-    block = source.split('st.info("暂无实验记录。请先在训练实验室（Training Lab）发起训练。")', 1)[
-        1
-    ]
+    message = "暂无实验记录。已有业务任务可在「目标与数据」继续。独立实验可从训练实验室（Training Lab）开始。"
+    assert message in source
+    block = source.split(message, 1)[1]
     stop_pos = block.find("st.stop()")
     btn_pos = block.find('st.button("🏋️ 去训练实验室"')
     switch_pos = block.find('st.switch_page("views/00_Training_Lab.py")')

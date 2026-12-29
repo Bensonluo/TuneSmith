@@ -437,10 +437,46 @@ def test_no_handoff_allows_manual_task_choice(monkeypatch, evidence):
     page.segmented_control(key="evaluation-history-source").set_value("当前任务证据").run()
     assert not page.exception, [item.message for item in page.exception]
     selector = next(item for item in page.selectbox if item.label == "选择任务")
+    assert selector.value is None
+    assert not any(item.label == "返回任务审阅" for item in page.button)
     option = next(item for item in selector.options if evidence["task_b"].session_id[:6] in item)
     selector.select(option).run()
     assert not page.exception
     assert evidence["report_b"].evaluation_id in _texts(page.caption)
+
+
+def test_final_link_reaches_frozen_record_with_only_verified_model_identity(monkeypatch, evidence):
+    from streamlit.testing.v1 import AppTest
+
+    from src.workbench.acceptance import AcceptanceService
+    from tests.unit.test_acceptance import criteria
+    from ui import config, runtime
+
+    root = evidence["root"]
+    session = evidence["task_a"]
+    acceptance = AcceptanceService(
+        root / "outputs/workbench/acceptance", evidence["evaluation_root"]
+    )
+    record = acceptance.prepare(
+        session,
+        EvaluationModel("候选", str(evidence["base"]), str(evidence["adapter_a"])),
+        EvaluationProtocol("classification_exact"),
+        criteria(),
+    )
+    assert not record["training_provenance"].get("training_run_id")
+    before = _snapshot(root)
+    monkeypatch.setattr(config, "PROJECT_ROOT", root)
+    monkeypatch.setattr(runtime, "DISPLAY_ONLY", True)
+    page = AppTest.from_file(str(ROOT / "ui/views/07_Data_Intake.py"), default_timeout=45)
+    page.query_params["task"] = session.session_id
+    page.run()
+    assert not page.exception, [item.message for item in page.exception]
+    markup = "\n".join(tag.proto.body for tag in page.get("html"))
+    assert 'href="#ts-current-record"' in markup
+    assert markup.count('id="ts-current-record"') == 1
+    assert "已冻结条款，尚未执行" in markup
+    assert any(record["acceptance_id"] in item.value for item in page.markdown)
+    assert _snapshot(root) == before
 
 
 def test_unknown_or_unrelated_task_link_does_not_fall_back(monkeypatch, evidence):

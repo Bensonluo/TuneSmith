@@ -3,6 +3,7 @@
 import pytest
 
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_composed_intake import _workbook_bytes, analysis_for, files
 
 
@@ -13,7 +14,7 @@ def full_composed_session(tmp_path, name, data, **options):
         session.session_id, session.revision, "labels", name, data, scope="full", **options
     )
     session = service.apply_analysis(session, analysis_for(session))
-    session = service.confirm(session.session_id, session.revision)
+    session = confirm_preview(service, session)
     session = service.validate_full_sources(session.session_id, session.revision)
     return service, session
 
@@ -40,7 +41,7 @@ def test_switching_sheet_with_identical_workbook_does_not_reuse_old_full_view(tm
     assert changed.full_data.sources["labels"].sheet == "二月"
     assert changed.full_data.sources["main"] == session.full_data.sources["main"]
     changed = service.apply_analysis(changed, analysis_for(changed))
-    changed = service.confirm(changed.session_id, changed.revision)
+    changed = confirm_preview(service, changed)
     changed = service.validate_full_sources(
         changed.session_id,
         changed.revision,
@@ -66,7 +67,7 @@ def test_same_bytes_new_encoding_replaces_cached_full_view(tmp_path):
     assert changed.sources["labels"].rows[0].values["category"] != old.rows[0].values["category"]
     assert changed.full_data.sources["labels"].encoding == "latin-1"
     changed = service.apply_analysis(changed, analysis_for(changed))
-    changed = service.confirm(changed.session_id, changed.revision)
+    changed = confirm_preview(service, changed)
     changed = service.validate_full_sources(changed.session_id, changed.revision)
     assert changed.full_data.sources["labels"].encoding == "latin-1"
     assert {row.target for row in changed.full_data.preview.rows} == {
@@ -91,7 +92,7 @@ def test_identical_view_keeps_original_full_source_even_when_adding_sample(tmp_p
     )
     assert changed.full_data.sources["labels"].sheet == "一月"
     changed = service.apply_analysis(changed, analysis_for(changed))
-    changed = service.confirm(changed.session_id, changed.revision)
+    changed = confirm_preview(service, changed)
     changed = service.validate_full_sources(changed.session_id, changed.revision)
     assert {row.target for row in changed.full_data.preview.rows} == {"咨询"}
 
@@ -122,7 +123,7 @@ def test_switching_back_reuses_the_explicitly_selected_full_view(tmp_path):
     )
     assert restored.full_data.sources["labels"].sheet == "一月"
     restored = service.apply_analysis(restored, analysis_for(restored))
-    restored = service.confirm(restored.session_id, restored.revision)
+    restored = confirm_preview(service, restored)
     restored = service.validate_full_sources(restored.session_id, restored.revision)
     assert restored.full_data.sources["labels"].sheet == "一月"
     assert {row.target for row in restored.full_data.preview.rows} == {"咨询"}
@@ -145,7 +146,7 @@ def test_new_sample_view_cannot_reuse_different_old_full_view(tmp_path):
     )
     assert "labels" not in changed.full_data.sources
     changed = service.apply_analysis(changed, analysis_for(changed))
-    changed = service.confirm(changed.session_id, changed.revision)
+    changed = confirm_preview(service, changed)
     with pytest.raises(ValueError, match="labels"):
         service.validate_full_sources(changed.session_id, changed.revision)
 
@@ -175,7 +176,7 @@ def test_composed_sheet_change_does_not_reuse_prior_blind_verification(tmp_path)
         sheet="二月",
     )
     changed = service.apply_analysis(changed, analysis_for(changed))
-    changed = service.confirm(changed.session_id, changed.revision)
+    changed = confirm_preview(service, changed)
     changed = service.validate_full_sources(changed.session_id, changed.revision)
     loaded = service.load(changed.session_id)
     assert loaded.full_data.sources["labels"].sheet == "二月"

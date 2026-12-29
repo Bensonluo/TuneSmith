@@ -5,6 +5,7 @@ import json
 from src.workbench.composition import CompositionRecipe, compose_sources
 from src.workbench.intake_models import IntakeAnalysis
 from src.workbench.intake_service import IntakeService
+from tests.unit.preview_confirmation import confirm_preview
 from tests.unit.test_full_data_cli import invoke
 
 EVENTS = "event,symbol,available,text\ne1,AAA,2024-01-02T10:00:00Z,公开事件内容\n".encode()
@@ -88,7 +89,7 @@ def forecast_session(service, *, scope="sample"):
         }
     )
     session = service.apply_analysis(session, proposal)
-    return service.confirm(session.session_id, session.revision)
+    return confirm_preview(service, session)
 
 
 def test_full_sources_cli_requires_calendar_and_keeps_three_originals(tmp_path):
