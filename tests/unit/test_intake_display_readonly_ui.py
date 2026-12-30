@@ -178,6 +178,12 @@ def test_analyzed_task_keeps_its_real_preview_without_initializing_auxiliary_sto
     assert any(item.label == "真实转换预览" for item in page.expander)
     assert any(item.value == "模型实际输入" for item in page.caption)
     assert any(item.value == "监督答案" for item in page.caption)
+    assert any('href="#ts-preview"' in item.proto.body for item in page.get("html"))
+    assert not any(item.label in {"开始配对对比", "确认当前转换含义"} for item in page.button)
+    assert not next(item for item in page.expander if item.label == "数据准备明细").proto.expanded
+    sample = next(item for item in page.expander if item.label == "看一次配对示例")
+    assert len(sample.text) == 2
+    assert {item.value.split(" → ")[-1] for item in sample.text} == {"质量", "物流"}
     unchanged(root, before)
 
 
@@ -247,9 +253,11 @@ def test_forged_disabled_actions_cannot_write_or_execute_callbacks(monkeypatch, 
 
     monkeypatch.setattr(IntakeService, "create", forbidden)
     monkeypatch.setattr(IntakeService, "analyze", forbidden)
-    new = button(page, "新建数据任务")
-    assert new.disabled
-    new.click().run()  # AppTest can forge a client click despite disabled=True.
+    assert all(item.label != "新建数据任务" for item in page.button)
+    assert "新建任务" not in page.selectbox(key="intake_select").options
+    page = AppTest.from_file(str(ROOT / "ui/views/07_Data_Intake.py"), default_timeout=30)
+    page.session_state["intake_select"] = ""
+    page.run()  # A stale new-task selection cannot open a writable form.
     clean(page)
     assert page.session_state["intake_id"] == session.session_id
     analyze = button(page, "联合分析目标与数据")

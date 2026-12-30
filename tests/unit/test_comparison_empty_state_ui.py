@@ -87,7 +87,7 @@ def test_comparison_empty_state_button_navigates_to_training_lab(monkeypatch):
     btn = next(b for b in at.button if b.label == "🏋️ 去训练实验室")
     btn.click().run()
     assert not at.exception, [e.message for e in at.exception]
-    assert any(t.value == "🏋️ 训练实验室" for t in at.title), "必须切到 00 训练实验室"
+    assert any(t.value == "训练实验室" for t in at.title), "必须切到 00 训练实验室"
 
 
 def test_comparison_len1_copy_names_the_single_model(monkeypatch):
@@ -171,7 +171,7 @@ def test_comparison_no_domains_branch_wired_not_dead_end(monkeypatch):
     assert any("训练实验室" in i.value for i in at.info), "幽灵分支 info 必须指路"
     btn = next(b for b in at.button if b.label == "🏋️ 去训练实验室")
     btn.click().run()
-    assert any(t.value == "🏋️ 训练实验室" for t in at.title), "按钮必须切到 00 训练实验室"
+    assert any(t.value == "训练实验室" for t in at.title), "按钮必须切到 00 训练实验室"
 
 
 def _corrupt_results_dir(tmp_path, files: dict[str, str]) -> None:

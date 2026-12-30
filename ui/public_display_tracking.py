@@ -33,6 +33,14 @@ def fetch_experiments(path: Path) -> list[tuple[str, str]]:
         ]
 
 
+def count_runs(path: Path) -> int:
+    """Count only visible runs, without loading their parameters or tags."""
+    with closing(_connect(path)) as db:
+        return db.execute("SELECT COUNT(*) FROM runs WHERE lifecycle_stage = 'active'").fetchone()[
+            0
+        ]
+
+
 def fetch_runs(path: Path) -> pd.DataFrame:
     with closing(_connect(path)) as db:
         rows = db.execute(

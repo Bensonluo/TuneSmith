@@ -79,7 +79,7 @@ def test_registry_empty_state_button_navigates_to_training_lab(monkeypatch):
     btn = next(b for b in at.button if b.label == "🏋️ 去训练实验室")
     btn.click().run()
     assert not at.exception, [e.message for e in at.exception]
-    assert any(t.value == "🏋️ 训练实验室" for t in at.title), "必须切到 00 训练实验室"
+    assert any(t.value == "训练实验室" for t in at.title), "必须切到 00 训练实验室"
 
 
 def test_registry_empty_branch_exit_before_stop():

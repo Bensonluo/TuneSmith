@@ -29,6 +29,7 @@ def render_archive_source(
     local_label: str,
     task_label: str | None = None,
     default_task: bool = False,
+    run_browser: bool = False,
 ) -> bool | EvidenceSource:
     choices = [local_label]
     if task_label:
@@ -38,13 +39,30 @@ def render_archive_source(
         default = task_label
     else:
         default = PUBLIC_SOURCE if runtime.DISPLAY_ONLY else local_label
+    widget_key = f"{key}-source"
+
+    def sync_route() -> None:
+        st.query_params["source"] = (
+            "runs" if st.session_state[widget_key] == local_label else "archive"
+        )
+
+    if run_browser:
+        route = st.query_params.get("source")
+        if route in {"runs", "archive"}:
+            default = local_label if route == "runs" else PUBLIC_SOURCE
+            if widget_key in st.session_state and st.session_state[widget_key] != default:
+                st.session_state[widget_key] = default
     selected = st.segmented_control(
         "记录来源",
         choices,
-        default=default,
+        default=None if run_browser and widget_key in st.session_state else default,
         selection_mode="single",
         required=True,
-        key=f"{key}-source",
+        key=widget_key,
+        format_func=(
+            {local_label: "实验运行", PUBLIC_SOURCE: "完整档案"}.get if run_browser else None
+        ),
+        on_change=sync_route if run_browser else None,
     )
     if selected == task_label and task_label:
         return EvidenceSource("task")

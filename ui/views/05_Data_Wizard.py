@@ -22,12 +22,16 @@ from ui.components.wizard_labels import template_label
 from ui.runtime import DISPLAY_ONLY, action_button, action_upload
 
 st.set_page_config(page_title="数据向导", page_icon="🧙", layout="wide")
-st.title("🧙 数据向导")
+st.title("数据向导")
 st.caption("原始表格 → 训练集：字段映射 · 候选构造 · 数据体检 · 防泄漏切分，全流程引导。")
 if DISPLAY_ONLY:
-    display_navigation(
-        "数据向导的上传、转换与导出在本地工作台完成。这里可先浏览示例任务的数据与核验结果。"
-    )
+    display_navigation("仅本地可上传、转换与导出。下方可查看一份虚构的字段映射。")
+    from ui.components.examples import render_mapping_example
+    from ui.components.local_setup import render_local_setup
+
+    render_mapping_example(Path(__file__).resolve().parents[2])
+    render_local_setup()
+    st.stop()
 else:
     # 双数据门路牌（R133）：有表直转是本页定位；从业务目标出发的引导式全流程在数据
     # 入口页——00/05 此前对它零提及（审计证实），两扇数据门互不指路。
@@ -38,7 +42,7 @@ else:
     if st.button("🚪 去目标与数据"):
         st.switch_page("views/07_Data_Intake.py")
 
-with st.expander("数据向导配置（只读）") if DISPLAY_ONLY else st.container():
+with st.container():
     try:
         import pandas as pd
 

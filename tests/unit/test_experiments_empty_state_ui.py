@@ -66,7 +66,7 @@ def test_experiments_empty_state_button_navigates_to_training_lab(monkeypatch):
     btn = next(b for b in at.button if b.label == "🏋️ 去训练实验室")
     btn.click().run()
     assert not at.exception, [e.message for e in at.exception]
-    assert any(t.value == "🏋️ 训练实验室" for t in at.title), "必须切到 00 训练实验室"
+    assert any(t.value == "训练实验室" for t in at.title), "必须切到 00 训练实验室"
 
 
 def test_experiments_empty_branch_exit_before_stop():
@@ -166,7 +166,7 @@ def test_unfinished_note_offers_a_way_to_the_activity_tab(monkeypatch):
     assert btn.proto.type != "primary", "只指路、不抢主操作，用次级按钮"
     at = btn.click().run()
     assert not at.exception, [e.message for e in at.exception]
-    assert any(t.value == "🏋️ 训练实验室" for t in at.title)
+    assert any(t.value == "训练实验室" for t in at.title)
     # 测试框架读不到页签控件，落点由 `st.switch_page` 的地址参数决定：钉住这个参数。
     source = PAGE_EXP.read_text()
     assert 'switch_page("views/00_Training_Lab.py", query_params={"tab": "activity"})' in source

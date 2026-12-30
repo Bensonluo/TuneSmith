@@ -46,7 +46,7 @@ def test_lab_header_and_presets_localized():
     指路句点名的操作对象,英文按钮让指路失效。"""
     source = _source(PAGE_LAB)
     assert 'page_title="训练实验室"' in source
-    assert 'st.title("🏋️ 训练实验室")' in source
+    assert 'st.title("训练实验室")' in source
     for label in ("⚡ 快速测试", "🔥 标准", "🚀 完整运行"):
         assert f'st.button("{label}"' in source, f"预设按钮必须中文化:{label}"
     assert "小模型" in source and "完整模型" in source, "预设按钮 help 必须中文化"
@@ -61,13 +61,13 @@ def test_lab_header_and_presets_localized():
 def test_lab_config_sections_localized():
     """配置表单六 section 头/控件标签/滑杆中文化;LoRA/Dropout 等术语按括注
     范式保留(「LoRA 秩(r)」「Dropout 比例」);底座模型沿用 CLAUDE.md 底座
-    词汇;全精度提示句如实(4-bit 仅 CUDA)。"""
+    词汇;未量化提示句如实(4-bit 仅 CUDA)。"""
     source = _source(PAGE_LAB)
     for sub in ("技术", "模型与数据", "训练参数", "模型注册表", "量化", "配置预览"):
         assert f'st.subheader("{sub}")' in source, f"section 头必须中文化:{sub}"
     for label in ("运行平台", "底座模型", "验证集比例", "LoRA 秩（r）", "Dropout 比例"):
         assert f'"{label}"' in source, f"控件标签必须中文化:{label}"
-    assert "全精度 LoRA" in source and "仅在 NVIDIA CUDA" in source, "全精度提示必须中文化"
+    assert "未量化 LoRA" in source and "仅在 NVIDIA CUDA" in source, "未量化提示必须中文化"
     # 旧英文退场
     for retired in (
         'st.subheader("Technique")',

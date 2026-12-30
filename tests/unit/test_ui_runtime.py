@@ -90,17 +90,18 @@ def test_data_wizard_blocks_path_reads_and_uploads_in_display_mode(monkeypatch, 
     page = Path(__file__).resolve().parents[2] / "ui/views/05_Data_Wizard.py"
     app = AppTest.from_file(str(page)).run(timeout=30)
     assert not app.exception
-    path_input = next(item for item in app.text_input if item.label == "或输入服务器上的文件路径")
-    assert path_input.disabled
-    assert app.get("file_uploader")[0].proto.disabled
+    assert not app.text_input and not app.get("file_uploader")
+    assert all(item.label != "读取该路径" for item in app.button)
     navigation = next(item for item in app.button if item.label == "查看目标与数据")
     assert not navigation.disabled
-    path_input.set_value(str(tmp_path / "not-public.csv"))
-    read_button = next(item for item in app.button if item.label == "读取该路径")
-    assert read_button.disabled
-    # AppTest can force a disabled widget value; the Python guard must still refuse it.
-    read_button.click().run(timeout=30)
-    assert not app.exception
+    for identity, field in (
+        ("classification", "类别"),
+        ("extraction", "工单号"),
+        ("generation", "标准答复"),
+    ):
+        app.selectbox[0].select(identity).run(timeout=30)
+        assert not app.exception
+        assert field in app.table[0].value.columns
     assert reads == []
     assert not (tmp_path / "outputs").exists()
 

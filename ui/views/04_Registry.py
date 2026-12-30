@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent.parent))
 import streamlit as st
 
 from ui.components.shell import display_navigation
-from ui.config import MLFLOW_TRACKING_URI
+from ui.config import MLFLOW_TRACKING_URI, PROJECT_ROOT
 from ui.registry_actions import change_alias
 from ui.runtime import DISPLAY_ONLY, action_button
 
@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from src.tracking.mlflow_tracker import MLflowTracker, _NoOpTracker
 
 st.set_page_config(page_title="模型与版本", page_icon="🏛️", layout="wide")
-st.title("🏛️ 模型与版本")
+st.title("模型与版本")
 st.caption("核对模型版本、来源和导出文件。注册状态与业务验收、导出文件核验分别记录。")
 
 source = st.segmented_control(
@@ -36,10 +36,19 @@ if source == "公开交付档案":
     render_delivery_archive(Path(__file__).resolve().parents[2])
     st.stop()
 
+if DISPLAY_ONLY:
+    from ui.public_display_tracking import public_display_database
+
+    if public_display_database(MLFLOW_TRACKING_URI, PROJECT_ROOT) is not None:
+        display_navigation(
+            "当前展示库仅提供实验运行数据，不提供模型注册表。请在本地工作台查看注册版本。",
+            experiments=False,
+        )
+        st.stop()
+
 # 导入 mlflow 及后面的训练库要好几秒；先把加载提示画出来，页面才不会空白（R267）。
 _loading = st.empty()
-with _loading:
-    st.caption("正在读取注册表…")
+_loading.caption("正在读取注册表…")
 try:
     import mlflow
     from mlflow.tracking import MlflowClient  # noqa: F401  (availability probe)
@@ -61,19 +70,18 @@ if DISPLAY_ONLY:
         resolved_registry_uri = mlflow.get_registry_uri()
         registry_state = inspect_tracking_uri(resolved_registry_uri, registry=True)
     except TrackingStoreUnavailable:
+        _loading.empty()
         st.warning("模型注册存储暂无法安全浏览，请在本地工作台检查后重试。")
-        st.info("可在上方切换到「公开交付档案」，查看已有训练与交付记录。")
-        display_navigation("仍可浏览已有业务任务与历史训练记录。")
+        display_navigation("可先浏览虚构示例。", experiments=False)
         st.stop()
-    finally:
-        _loading.empty()  # 展示环境的几条出口都在下面,提示不能留到出口之后
     if registry_state in {"missing", "missing_registry"}:
-        display_navigation("展示环境尚未登记模型权重，可浏览已有的业务任务与历史训练记录。")
+        _loading.empty()
+        display_navigation("展示环境尚未登记模型权重，可先浏览虚构示例。", experiments=False)
         st.stop()
     if tracking_state == "missing":
+        _loading.empty()
         st.warning("实验存储不存在，无法安全读取已有模型注册信息。请在本地工作台检查。")
-        st.info("可在上方切换到「公开交付档案」，查看已有训练与交付记录。")
-        display_navigation("仍可浏览已有业务任务与历史训练记录。")
+        display_navigation("可先浏览虚构示例。", experiments=False)
         st.stop()
 
 
@@ -95,9 +103,9 @@ try:
     )
 except Exception as exc:
     if DISPLAY_ONLY:
+        _loading.empty()
         st.warning("模型注册记录暂不可读，请在本地工作台检查存储后重试。")
-        st.info("可在上方切换到「公开交付档案」，查看已有训练与交付记录。")
-        display_navigation("仍可浏览已有业务任务与历史训练记录。")
+        display_navigation("可先浏览虚构示例。", experiments=False)
         st.stop()
     _loading.empty()
     # 注册表读取失败（存储目录损坏/权限拒绝等）不得打崩整页（R129）：如实报错 +
@@ -126,7 +134,7 @@ _loading.empty()
 
 if versions_df.empty:
     if DISPLAY_ONLY:
-        display_navigation("展示环境尚未登记模型权重，可浏览已有的业务任务与历史训练记录。")
+        display_navigation("展示环境尚未登记模型权重，可先浏览虚构示例。", experiments=False)
         st.stop()
     from ui.components.local_merged import (
         empty_registry_message,

@@ -23,7 +23,20 @@ def test_upload_button_says_choose_file_in_chinese():
 def test_upload_size_limit_line_is_in_chinese():
     head = '[data-testid="stFileUploaderDropzoneInstructions"] span'
     assert "font-size:0" in _rule_body(head + " {")
-    assert 'content:"单个文件不超过 500MB"' in _rule_body(head + "::after")
+    assert "content:var(--ts-upload-limit)" in _rule_body(head + "::after")
+
+
+def test_upload_limit_follows_the_active_server(monkeypatch):
+    from ui.components import shell
+
+    html = []
+    monkeypatch.setattr(shell.st, "html", lambda body, **kwargs: html.append(body))
+    monkeypatch.setattr(shell.st, "logo", lambda *args, **kwargs: None)
+    for size in (5, 500):
+        monkeypatch.setattr(shell.st, "get_option", lambda name, size=size: size)
+        shell.apply_shell()
+        assert any(f'--ts-upload-limit:"单个文件不超过 {size}MB"' in body for body in html)
+        html.clear()
 
 
 def test_code_blocks_wrap_lines_on_phones():

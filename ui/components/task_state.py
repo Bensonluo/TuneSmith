@@ -26,15 +26,17 @@ WORKFLOW = (
 
 
 def render_workflow(state: TaskState | None = None) -> None:
+    from ui import runtime
+
     items = []
     for index, (title, detail) in enumerate(WORKFLOW):
         active = ' aria-current="step"' if state and state.stage == index else ""
-        description = "" if state else f"<p>{detail}</p>"
+        description = "" if state or runtime.DISPLAY_ONLY else f"<p>{detail}</p>"
         items.append(
             f'<li{active}><span class="ts-step-number">{index + 1:02d}</span>'
             f"<b>{title}</b>{description}</li>"
         )
-    variant = " ts-current-flow" if state else ""
+    variant = " ts-current-flow" if state or runtime.DISPLAY_ONLY else ""
     st.html(f'<ol class="ts-workflow{variant}" aria-label="业务任务完整流程">{"".join(items)}</ol>')
 
 
@@ -187,14 +189,20 @@ def preparation_progress(
         if anchor in {"ts-training-runs", "ts-iterations"} and state.anchor:
             anchor = "ts-current-record"
         if runtime.DISPLAY_ONLY:
-            label = "浏览对应内容"
+            if anchor == "ts-pairing" and session.preview:
+                anchor, label = "ts-preview", "查看输入与期望答案"
+            else:
+                label = "浏览对应内容"
     else:
         anchor, label = "ts-source", "核对数据来源"
     st.html(f'<a class="ts-jump" href="#{anchor}" target="_self">{label} ↓</a>')
     if state.key == "preparation" and state.step == 4:
         st.markdown("[已有试训计划，查看训练前检查 ↓](#ts-preflight)")
     with st.expander(
-        "数据准备明细", expanded=state.key == "preparation" and state.step in {1, 2, 3}
+        "数据准备明细",
+        expanded=not runtime.DISPLAY_ONLY
+        and state.key == "preparation"
+        and state.step in {1, 2, 3},
     ):
         st.html(
             '<ol class="ts-preparation" aria-label="数据准备进度">'

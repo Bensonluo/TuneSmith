@@ -39,7 +39,7 @@ from ui.config import DOMAINS_DIR, PROJECT_ROOT
 from ui.runtime import DISPLAY_ONLY
 
 st.set_page_config(page_title="模型对照", page_icon="⚖️", layout="wide")
-st.title("⚖️ 模型对照")
+st.title("模型对照")
 st.caption("查看业务任务的同题对照，或比较本地领域的两条评测记录。先核对题集与协议，再解释差异。")
 
 apply_task_handoff_source(

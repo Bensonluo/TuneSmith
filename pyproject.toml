@@ -74,7 +74,7 @@ notebook = [
 
 ui = [
     "mlflow>=2.10.0",
-    "streamlit>=1.37.0",
+    "streamlit>=1.57.0",
     "plotly>=5.18.0",
     "pandas>=2.1.0",
 ]
@@ -115,9 +115,9 @@ eval-harness = "scripts.eval_harness:app"
 qlora-dashboard = "scripts.launch_dashboard:app"
 
 [project.urls]
-Homepage = "https://github.com/Bensonluo/4bit-QLoRA-post-training"
-Repository = "https://github.com/Bensonluo/4bit-QLoRA-post-training"
-Issues = "https://github.com/Bensonluo/4bit-QLoRA-post-training/issues"
+Homepage = "https://github.com/Bensonluo/TuneSmith"
+Repository = "https://github.com/Bensonluo/TuneSmith"
+Issues = "https://github.com/Bensonluo/TuneSmith/issues"
 
 # The codebase imports as top-level `src.*`, `config.*`, `scripts.*` (e.g.
 # `from src.models import ...`), so all three roots must be packaged —

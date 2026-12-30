@@ -17,10 +17,32 @@ from ui.config import MLFLOW_TRACKING_URI, PROJECT_ROOT
 from ui.runtime import DISPLAY_ONLY, action_button
 
 st.set_page_config(page_title="实验记录", page_icon="📊", layout="wide")
-st.title("📊 实验记录")
+st.title("实验记录")
 st.caption("按来源查看运行参数、耗时和指标。训练完成后，仍需回到业务任务检查对照与独立验收。")
 
-if render_archive_source(key="experiments-history", local_label="本地实验"):
+if render_archive_source(key="experiments-history", local_label="本地实验", run_browser=True):
+    if DISPLAY_ONLY:
+        import sqlite3
+
+        from ui.public_display_tracking import count_runs, public_display_database
+
+        archive_db = public_display_database(MLFLOW_TRACKING_URI, PROJECT_ROOT)
+        if archive_db is not None:
+            try:
+                visible_runs = count_runs(archive_db)
+            except (OSError, ValueError, sqlite3.Error):
+                st.caption("暂时无法确认实验运行数量。")
+            else:
+                if visible_runs:
+                    st.caption(
+                        f"另有 {visible_runs} 条实验运行，可查看参数与指标。运行记录与完整档案分开保存。"
+                    )
+
+                    def show_runs() -> None:
+                        st.query_params["source"] = "runs"
+                        st.session_state["experiments-history-source"] = "本地实验"
+
+                    st.button("查看实验运行", on_click=show_runs, key="archive-show-runs")
     st.stop()
 
 display_database = None
@@ -246,17 +268,18 @@ st.divider()
 
 # ── Compare Runs ────────────────────────────────────────────────
 
-st.subheader("对比运行")
-
 run_ids = runs["run_id"].tolist()
 run_rows = runs.set_index("run_id", drop=False)
-selected = st.multiselect(
-    "选择 2–5 个运行进行对比",
-    run_ids,
-    format_func=run_label,
-    max_selections=5,
-    placeholder="还没选，选 2–5 个运行",
-)
+selected = []
+if len(run_ids) >= 2:
+    st.subheader("对比运行")
+    selected = st.multiselect(
+        "选择 2–5 个运行进行对比",
+        run_ids,
+        format_func=run_label,
+        max_selections=5,
+        placeholder="还没选，选 2–5 个运行",
+    )
 
 if len(selected) >= 2:
     selected_runs = run_rows.loc[selected]
@@ -312,7 +335,7 @@ if selected_run:
         if f"（{short_ids[run_id]}）" in run_label(run_id)
         else f" · 运行 ID：{short_ids[run_id]}"
     )
-    st.caption(f"{run_label(run_id)} · {source_label}{_id_part}")
+    st.caption(f"{run_label(run_id)} · 运行出处：{source_label}{_id_part}")
     with st.popover("完整运行 ID"):  # 与训练实验室的运行卡同一做法（R274）
         st.code(run_id)
 
@@ -339,6 +362,9 @@ if selected_run:
             )
 
     with st.expander("指标曲线"):
+        st.caption(
+            "训练损失反映模型对训练样本的拟合程度。业务是否达标还需对照现有流程，并用独立数据验收。"
+        )
         try:
             from ui.queries import fetch_metric_history_by_run_id
 
@@ -361,7 +387,7 @@ if selected_run:
                     st.plotly_chart(fig, width="stretch")
         except Exception as e:
             if DISPLAY_ONLY:
-                st.warning("指标历史暂不可读，请查看公开历史档案。")
+                st.warning("指标历史暂不可读，请稍后重试。")
             else:
                 st.warning(f"加载指标历史失败：{e}")
 

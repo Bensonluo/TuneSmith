@@ -125,10 +125,9 @@ Use **任务总览** to resume, **目标与数据** for the task and its decisio
 
 ### Option 1: Dashboard (recommended)
 
-```bash
-git clone https://github.com/Bensonluo/TuneSmith.git
-cd TuneSmith
+Use **Code → Download ZIP** on the revision containing this README and open the extracted directory. To match a live demo, use the checkout commands under **在本地启动工作台** in the demo first. A plain clone can select a different version.
 
+```bash
 python -m venv venv && source venv/bin/activate
 pip install -e ".[ui]"        # Installs MLflow + Streamlit + Plotly
 
@@ -586,10 +585,11 @@ If this project helped you fine-tune on budget hardware, please ⭐ star the rep
 
 ### 快速开始
 
+要复现展示版，请先在「任务总览 → 在本地启动工作台」复制该版本的检出命令。也可在当前版本的仓库首页选择 **Code → Download ZIP**，解压后进入项目根目录。默认分支可能对应其他版本。
+
 ```bash
-git clone https://github.com/Bensonluo/TuneSmith.git
-cd TuneSmith
-pip install -e ".[ui]"
+python3 -m venv .venv && source .venv/bin/activate
+python -m pip install -e ".[ui]"
 # 国内网络 pip 安装慢（含 torch 大包）可加：
 #   pip install -i https://mirrors.cloud.tencent.com/pypi/simple/ -e ".[ui]"
 python scripts/launch_dashboard.py

@@ -21,14 +21,23 @@ def _html(page):
 
 
 def test_demo_without_archive_is_read_only_for_all_three_choices(tmp_path, monkeypatch):
+    from src.workbench.demo_task import demo_sample
     from ui.components import workspace
 
+    name, raw = demo_sample(workspace.SHOWCASE_ROOT)
+    directory = tmp_path / "data/custom/examples"
+    directory.mkdir(parents=True)
+    (directory / name).write_bytes(raw)
     monkeypatch.setattr(workspace, "SHOWCASE_ROOT", tmp_path)
     page = boot(monkeypatch, tmp_path, display=True)
     before = set(tmp_path.rglob("*"))
     page.button(key="home-demo").click().run()
     assert page.query_params["view"] == ["demo"]
     assert page.radio(key="demo-choice").value == "先改规则"
+    assert "延迟送达" in _html(page) and _html(page).count("<tr>") == 9
+    assert any(
+        "纠正 1 条" in item.value and "仍需转交 2 条" in item.value for item in page.markdown
+    )
     # AppTest defaults to the home route on its next run after st.switch_page.
     page.switch_page("views/08_Showcase.py").run()
     for choice, explanation in [

@@ -156,11 +156,8 @@ def test_display_mode_can_preview_every_example_but_cannot_create_a_task(monkeyp
         page.button(key=f"showcase-preview-{example_id}").click().run()
         assert_clean(page)
         assert next(x for x in page.selectbox if x.label == "示例数据").value == example_id
-        create = page.button(key=f"showcase-create-{example_id}")
-        assert create.disabled
-        # Exercise the Python boundary too; AppTest can signal disabled widgets.
-        create.click().run()
-        assert_clean(page)
+        assert all(not (button.key or "").startswith("showcase-create-") for button in page.button)
+        assert not any(button.label == "用这份数据开始" for button in page.button)
     assert tree_snapshot(tmp_path) == before
 
 

@@ -13,7 +13,17 @@ UI_ROOT = Path(__file__).resolve().parents[1]
 
 
 def apply_shell() -> None:
-    st.html("<style>" + (UI_ROOT / "styles.css").read_text() + "</style>")
+    limit = int(st.get_option("server.maxUploadSize"))
+    st.html(
+        f'<style>:root{{--ts-upload-limit:"单个文件不超过 {limit}MB"}}'
+        + (UI_ROOT / "styles.css").read_text()
+        + "</style>"
+    )
+    # The bundled script contains no interpolated page, file or user content.
+    st.html(
+        "<script>" + (UI_ROOT / "navigation.js").read_text() + "</script>",
+        unsafe_allow_javascript=True,
+    )
     st.logo(str(UI_ROOT / "assets/tunesmith.svg"), size="large")
 
 
@@ -46,4 +56,4 @@ def display_navigation(message: str, *, experiments: bool = True) -> None:
 
             open_examples()
         if experiments and st.button("浏览实验记录", key="display-browse-experiments"):
-            st.switch_page("views/01_Experiments.py")
+            st.switch_page("views/01_Experiments.py", query_params={"source": "runs"})

@@ -164,6 +164,8 @@ def test_display_query_failure_offers_public_archive_without_false_empty_state(
     messages = "\n".join(item.value for item in [*page.warning, *page.error, *page.info])
     assert "暂不可读" in messages
     assert "private-path" not in messages
+    assert not any("正在读取注册表" in item.value for item in page.caption)
+    assert "查看已有训练与交付记录" not in messages
     assert "暂无实验记录" not in messages and "尚未登记模型权重" not in messages
     public = "公开历史验证" if filename == "01_Experiments.py" else "公开交付档案"
     page.segmented_control(key=key).set_value(public).run()

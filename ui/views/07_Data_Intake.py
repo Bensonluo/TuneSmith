@@ -1678,25 +1678,35 @@ with st.sidebar:
             st.session_state["agent_remote_consent"] = False
             st.session_state["intake_id"] = linked_task
             st.session_state["intake_select"] = linked_task
-    elif DISPLAY_ONLY and not st.session_state.get("ts_display_intake_initialized"):
-        if sessions and "intake_id" not in st.session_state:
+    elif DISPLAY_ONLY and st.session_state.get("intake_id") not in labels:
+        st.session_state.pop("intake_id", None)
+        st.session_state.pop("intake_select", None)
+        if sessions:
             st.session_state["intake_id"] = sessions[0].session_id
-            st.session_state["intake_select"] = sessions[0].session_id
-        st.session_state["ts_display_intake_initialized"] = True
     selected_id = st.session_state.get("intake_id")
     if selected_id in labels:
         if not linked_task:
             st.query_params["task"] = selected_id
         if st.session_state.get("intake_select") != selected_id:
             st.session_state["intake_select"] = selected_id
-    st.selectbox(
-        "选择任务",
-        ["", *labels],
-        format_func=lambda key: labels.get(key, "新建任务"),
-        key="intake_select",
-        on_change=select_task,
-    )
-    action_button("新建数据任务", on_click=new_task)
+    if labels or not DISPLAY_ONLY:
+        if invalid_link and DISPLAY_ONLY:
+            st.session_state["intake_select"] = None
+        st.selectbox(
+            "选择任务",
+            list(labels) if DISPLAY_ONLY else ["", *labels],
+            index=None if DISPLAY_ONLY and invalid_link else 0,
+            placeholder="请选择已有任务",
+            format_func=lambda key: labels.get(key, "新建任务"),
+            key="intake_select",
+            on_change=select_task,
+        )
+    if DISPLAY_ONLY:
+        from ui.components.local_setup import render_local_setup
+
+        render_local_setup()
+    else:
+        action_button("新建数据任务", on_click=new_task)
     with st.expander("全部任务停点快照"):
         # 北极星「度量体系·过程漏斗」:跨任务的只读停点计数。与 CLI
         # funnel-report 同一份 collect_funnel + summarize_funnel
@@ -1739,11 +1749,15 @@ if invalid_link:
 if "intake_id" not in st.session_state:
     st.caption("业务任务 / 目标与数据")
     st.title("先说业务目标，再看数据")
-    st.write("提供原始资料，核对模型需要学习的输入与答案。")
     if DISPLAY_ONLY:
-        st.info("展示环境可以浏览现有任务，或查看示例数据与公开历史。")
-        if st.button("查看示例与历史", key="intake-display-showcase"):
-            st.switch_page("views/08_Showcase.py")
+        from ui.components.walkthrough import walkthrough_link
+
+        st.caption(
+            "当前没有可浏览的任务快照。可先体验虚构案例，创建任务和上传资料请使用本地工作台。"
+        )
+        walkthrough_link(key="intake-demo", primary=True)
+        st.stop()
+    st.write("提供原始资料，核对模型需要学习的输入与答案。")
     goal = st.text_area(
         "希望模型完成什么业务工作？",
         placeholder="例如：根据客户首次咨询判断售后问题类型。历史工单里的处理结果可能不是我想要的标签。",
@@ -1905,6 +1919,11 @@ if active_iteration:
     ]
 st.caption("业务任务 / 目标与数据")
 st.title(session.goal)
+if DISPLAY_ONLY:
+    from ui.components.walkthrough import snapshot_note
+
+    if note := snapshot_note(session.source, PROJECT_ROOT):
+        st.caption(note)
 scope = "样例" if session.source.scope == "sample" else "全量资料"
 st.caption(
     f"{session.source.name} · {len(session.source.rows)} 条{scope} · 任务 {short_task_id(session.session_id)}"
@@ -2092,7 +2111,23 @@ if session.preview:
         if contrast and contrast.get("history"):
             with st.expander("查看历次配对和判定"):
                 render_contrast_history()
-        if not pairable:
+        if DISPLAY_ONLY:
+            if pairable:
+                st.caption(
+                    "本地核验会抽取两条答案不同的输入，要求连续两轮配对正确。下方仅展示原始配对，不计入核验。"
+                )
+                with st.expander("看一次配对示例"):
+                    answers = set()
+                    for row in session.preview.rows:
+                        if row.target is None or row.target in answers:
+                            continue
+                        answers.add(row.target)
+                        st.text(f"{row.input} → {preview_answer(row)}")
+                        if len(answers) == 2:
+                            break
+            else:
+                st.caption("本任务没有两条答案不同的可配对样例，可在上方逐条查看输入与答案。")
+        elif not pairable:
             st.info(
                 "当前样例无法组成答案不同的配对题。请逐条检查预览后手动确认，后续仍需核验全量数据。"
             )
@@ -2101,7 +2136,7 @@ if session.preview:
                 f"连续答对 {verified_streak} / 2 轮 · 两轮都正确后才能确认。答错后从第一轮重新开始。"
             )
             render_contrast_round()
-        if verified_streak >= 2:
+        if verified_streak >= 2 and not DISPLAY_ONLY:
             # 二连对后核验已达标;第三轮起只是自愿加练,不强制——文案必须与行为一致。
             # 样例的题已用尽时下一轮只能重复旧题:不承诺「提高置信度」,如实说明(contrast_question_note)。
             note = contrast_question_note(contrast)
@@ -2116,14 +2151,15 @@ if session.preview:
                 render_contrast_round()
         can_review = not DISPLAY_ONLY and (not pairable or verified_streak >= 2)
         reviewed_rounds = len((contrast or {}).get("history") or [])
-        accepted = st.checkbox(
+        accepted = not DISPLAY_ONLY and st.checkbox(
             "已核对预览：输入是模型实际可获得的信息，答案与我希望模型学会的目标一致。",
             disabled=not can_review,
             key=f"sample_review_{session.session_id}_{session.revision}_{reviewed_rounds}_{','.join(row.row_id for row in sample_rows_to_show)}",
         )
         ready_to_confirm = bool(sample_rows_to_show) and accepted and can_review
         if (
-            action_button(
+            not DISPLAY_ONLY
+            and action_button(
                 "确认当前转换含义",
                 disabled=not ready_to_confirm,
                 type="primary" if can_review else "secondary",

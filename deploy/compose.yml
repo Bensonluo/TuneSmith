@@ -5,6 +5,8 @@ services:
       dockerfile: deploy/Dockerfile
     image: tunesmith-display:${TUNESMITH_RELEASE:-local}
     container_name: tunesmith-display
+    environment:
+      TUNESMITH_PUBLIC_REVISION: "${TUNESMITH_PUBLIC_REVISION:-${TUNESMITH_RELEASE:-}}"
     ports:
       - "127.0.0.1:8501:8501"
     restart: unless-stopped

@@ -136,9 +136,29 @@ def test_public_display_sqlite_home_reads_real_mlflow_without_writes(monkeypatch
     experiments_page = AppTest.from_file(
         str(ROOT / "ui/views/01_Experiments.py"), default_timeout=45
     ).run()
-    experiments_page.segmented_control(key="experiments-history-source").set_value("本地实验").run()
+    assert any("另有 1 条实验运行" in item.value for item in experiments_page.caption)
+    experiments_page.button(key="archive-show-runs").click().run()
     assert not experiments_page.exception
+    assert experiments_page.query_params["source"] == ["runs"]
     assert any("公开验证" in str(item.value) for item in experiments_page.dataframe)
+    assert not any("2–5" in item.label for item in experiments_page.multiselect)
+    assert any("训练损失反映" in item.value for item in experiments_page.caption)
+    experiments_page.segmented_control(key="experiments-history-source").set_value(
+        "公开历史验证"
+    ).run()
+    assert experiments_page.query_params["source"] == ["archive"]
+    assert experiments_page.button(key="archive-show-runs")
+    # Reopening a URL in a fresh Streamlit session must preserve the source.
+    deep_link = AppTest.from_file(str(ROOT / "ui/views/01_Experiments.py"), default_timeout=45)
+    deep_link.query_params["source"] = "runs"
+    deep_link.run()
+    assert not deep_link.exception
+    assert any("公开验证" in str(item.value) for item in deep_link.dataframe)
+    registry = AppTest.from_file(str(ROOT / "ui/views/04_Registry.py"), default_timeout=45).run()
+    registry.segmented_control(key="registry-source").set_value("本地注册版本").run()
+    assert not registry.exception
+    assert any("不提供模型注册表" in item.value for item in registry.info)
+    assert not any("正在读取" in item.value for item in registry.caption)
     assert snapshot(root) == before
 
 

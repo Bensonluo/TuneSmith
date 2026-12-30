@@ -17,9 +17,10 @@ from src.workbench.intake_service import IntakeService
 from src.workbench.task_ids import short_task_id
 from src.workbench.task_next_action import TaskRecords, load_task_records
 from ui import config, runtime
+from ui.components.local_setup import render_local_setup
 from ui.components.run_ids import RUN_STATUS_ZH, distinct_run_id_prefixes
 from ui.components.task_state import render_workflow, resume_label, resume_task, task_state
-from ui.components.walkthrough import SETUP, walkthrough_link
+from ui.components.walkthrough import render_case_summary, snapshot_note, walkthrough_link
 
 SHOWCASE_ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,8 +37,11 @@ def open_task(session_id: str | None = None) -> None:
     )
 
 
-def open_examples() -> None:
+def open_examples(identity: str | None = None) -> None:
     """Return to the workspace with the actual example data visible."""
+    if identity:
+        st.session_state["showcase-requested-example"] = identity
+    st.session_state["showcase-scroll"] = True
     st.session_state["showcase-preview-open"] = True
     st.switch_page(
         st.Page(render_workspace, title="任务总览", icon=":material/workspaces:", default=True)
@@ -99,13 +103,12 @@ def render_workspace() -> None:
             task_records = TaskRecords(store_errors=("training", "evaluation", "iterations"))
 
     with st.container(key="ts-home"):
-        st.caption("业务模型后训练")
+        st.caption("业务模型后训练 · 只读展示" if runtime.DISPLAY_ONLY else "业务模型后训练")
         st.title("业务模型工作台")
-        st.write("围绕业务目标，比较现有流程，按需微调，并交付模型与证据。")
         if runtime.DISPLAY_ONLY:
-            st.markdown(
-                f"**只读展示**　可体验决策流程、预览和下载虚构样例。创建任务和训练请[在本地启动工作台]({SETUP})。"
-            )
+            render_case_summary(SHOWCASE_ROOT)
+        else:
+            st.write("围绕业务目标，比较现有流程，按需微调，并交付模型与证据。")
         with st.container(horizontal=True, vertical_alignment="center", gap="medium"):
             if runtime.DISPLAY_ONLY:
                 walkthrough_link(key="home-demo", primary=True)
@@ -141,9 +144,8 @@ def render_workspace() -> None:
                 f"上次处理：{state.stage_name} · {state.label} · {resume.source.name} · {short_task_id(resume.session_id)}"
                 f"（{resume.goal}）"
             )
-        if runtime.DISPLAY_ONLY and sessions:
-            recent = sessions[0]
-            st.text(f"最近创建：{recent.goal} · {short_task_id(recent.session_id)}")
+        if runtime.DISPLAY_ONLY:
+            render_local_setup()
 
         from ui.components.examples import render_examples
         from ui.components.showcase import render_history_summary
@@ -167,8 +169,14 @@ def render_workspace() -> None:
         else:
             st.caption("当前没有可展示的历史记录档案。下方实验列表仅列运行信息。")
 
-        st.subheader("继续业务任务")
-        st.caption("从已有目标与数据接着做，方案、训练与后续判断都保留在任务里。")
+        st.subheader("已有业务任务" if runtime.DISPLAY_ONLY else "继续业务任务")
+        if runtime.DISPLAY_ONLY:
+            if sessions:
+                recent = sessions[0]
+                with st.expander("最近任务详情"):
+                    st.text(f"最近创建：{recent.goal} · {short_task_id(recent.session_id)}")
+        else:
+            st.caption("从已有目标与数据接着做，方案、训练与后续判断都保留在任务里。")
         if failed:
             st.error("任务列表暂不可读，请检查本地任务存储；当前无法判断有哪些任务。")
         else:
@@ -221,6 +229,10 @@ def render_workspace() -> None:
                                 st.caption(
                                     f"{session.source.name} · {len(session.source.rows)} 条{scope} · {short_task_id(session.session_id)}"
                                 )
+                                if runtime.DISPLAY_ONLY and (
+                                    note := snapshot_note(session.source, SHOWCASE_ROOT)
+                                ):
+                                    st.caption(note)
                                 st.caption(state.stage_name)
                                 st.write(state.hint)
                             with action:
@@ -290,4 +302,8 @@ def render_workspace() -> None:
                         }
                     )
                 st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
-                st.page_link("views/01_Experiments.py", label="查看全部实验记录")
+                st.page_link(
+                    "views/01_Experiments.py",
+                    label="查看全部实验记录",
+                    query_params={"source": "runs"},
+                )

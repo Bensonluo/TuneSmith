@@ -507,7 +507,7 @@ else:
 # ── Header + Presets ────────────────────────────────────────────
 
 st.caption("训练与证据 / 自定义训练")
-st.title("🏋️ 训练实验室")
+st.title("训练实验室")
 if DISPLAY_ONLY:
     st.caption("只读展示 · 可浏览 SFT、DPO、GRPO 配置，本页不执行训练。")
 else:
@@ -677,6 +677,16 @@ with tab_configure:
         lr_value = float(p_lr)  # 预设值是代码常量，解析不可能失败
         quant_bits = 4 if is_cuda else None  # 平台默认：CUDA 上 4-bit QLoRA
 
+        if advanced and is_cuda:
+            st.subheader("量化")
+            quant_choice = st.radio(
+                "模式",
+                ["未量化（LoRA）", "4-bit QLoRA"],
+                index=1,
+                horizontal=True,
+            )
+            quant_bits = 4 if quant_choice == "4-bit QLoRA" else None
+
         # 双数据门路牌（R133）：dataset 输入在表单内、且预填演示数据集——手上有
         # 原始表格的用户从这页看不到两扇数据门的存在（00/05 对 07 零提及，审计证
         # 实）。表单内禁普通按钮，路牌置于表单开始前。
@@ -706,11 +716,10 @@ with tab_configure:
                 "底座模型",
                 model_options_list,
                 index=model_options_list.index(preflight_base),
-                format_func=lambda x: f"{x} ({MODEL_OPTIONS[x]})",
             )
         with c2:
-            if not is_cuda:
-                st.badge("全精度", color="blue")
+            if quant_bits is None:
+                st.badge("未量化 LoRA", color="blue")
             else:
                 st.badge("4-bit QLoRA", color="green")
 
@@ -818,9 +827,8 @@ with tab_configure:
                         model_options_list,
                         # 默认跟随底座模型：DPO 的参考模型就是训练起点（R306）
                         index=model_options_list.index(preflight_base),
-                        format_func=lambda x: f"{x} ({MODEL_OPTIONS[x]})",
                         help="训练期间冻结、用来衡量偏好偏移的模型，应与底座模型相同；"
-                        "换成更小的模型并不能降低显存占用，还可能因词表不一致训练失败。",
+                        "选择其他模型时，词表不一致可能导致训练失败。",
                     )
             elif technique == "grpo":
                 st.subheader("GRPO")
@@ -859,20 +867,11 @@ with tab_configure:
                             value="",
                             placeholder="在线名称或本地路径，例如 Qwen/Qwen2.5-0.5B-Instruct",
                             help="「大模型打分」会再加载一个小模型给每次回答打分，"
-                            "要额外占一份显存；选小一点的模型即可。不填无法开始训练。",
+                            "需要额外的设备内存。不填无法开始训练。",
                         )
 
-            if advanced and is_cuda:
-                st.subheader("量化")
-                quant_choice = st.radio(
-                    "模式",
-                    ["全精度（LoRA）", "4-bit QLoRA"],
-                    index=1,
-                    horizontal=True,
-                )
-                quant_bits = 4 if quant_choice == "4-bit QLoRA" else None
-            elif not is_cuda:
-                st.info("全精度 LoRA——4-bit 量化仅在 NVIDIA CUDA 可用", icon="💡")
+            if not is_cuda:
+                st.info("当前使用未量化 LoRA，4-bit 量化仅在 NVIDIA CUDA 可用", icon="💡")
 
             submitted = action_submit("🚀 开始训练", type="primary", width="stretch")
 
@@ -957,13 +956,9 @@ with tab_configure:
         if not advanced:
             st.caption("高级参数未展开：使用预设默认值（展开「高级参数」可调整）。")
 
-        # VRAM estimate — table-driven from MODEL_OPTIONS (whose values are
-        # 4-bit estimates); full-precision scales weights by ~1/0.35 (bf16 vs NF4).
-        vram_match = re.search(r"([\d.]+)\s*GB", MODEL_OPTIONS.get(model_name, ""))
-        vram_gb = float(vram_match.group(1)) if vram_match else 2.3
-        if quant_bits != 4:
-            vram_gb /= 0.35
-        st.caption(f"显存估算：**~{vram_gb:.1f} GB**")
+        from ui.components.resource_hint import resource_hint
+
+        st.caption(resource_hint(model_name, platform_choice, quant_bits, technique))
 
     # ── 数据集体检与预览（LLaMA-Board「Preview dataset」式，提交前可主动查看）────
     with st.expander("🔍 数据集体检与预览", expanded=False):

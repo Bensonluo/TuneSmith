@@ -9,6 +9,7 @@ to import them first; a different order exposed it. Importing them here, before 
 test runs, makes the order irrelevant.
 """
 
+import src.workbench.correction_proposals  # noqa: F401
 import src.workbench.gguf_evaluation  # noqa: F401
 import src.workbench.iteration_execution  # noqa: F401
 import src.workbench.iterations  # noqa: F401
